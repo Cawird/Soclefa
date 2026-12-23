@@ -1,0 +1,976 @@
+package com.example.localmusicplayer.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.example.localmusicplayer.R
+import com.example.localmusicplayer.model.AudioTrack
+import com.example.localmusicplayer.model.Playlist
+import com.example.localmusicplayer.model.PlaylistTrackRef
+import com.example.localmusicplayer.model.SortDirection
+import com.example.localmusicplayer.model.SortField
+import com.example.localmusicplayer.model.SortSpec
+import com.example.localmusicplayer.data.TrackOverride
+import com.example.localmusicplayer.ui.icons.DotsMenuGlyph
+import com.example.localmusicplayer.ui.TrackArtworkBox
+import com.example.localmusicplayer.ui.theme.LocalIsDarkTheme
+import com.example.localmusicplayer.ui.theme.LocalAppSurfaces
+import java.util.Locale
+
+private val PlaylistShape = RoundedCornerShape(12.dp)
+
+@Composable
+fun PlaylistsTabContent(
+    playlists: List<Playlist>,
+    selectedPlaylistId: String?,
+    allLibraryTracks: List<AudioTrack>,
+    trackOverrides: Map<String, TrackOverride>,
+    activeTrackId: String?,
+    isPlaying: Boolean,
+    hasMiniPlayer: Boolean,
+    bottomContentPadding: PaddingValues,
+    searchQuery: String,
+    showCreateRequest: Boolean,
+    pickerRequestId: String?,
+    listSort: SortSpec,
+    detailSort: SortSpec,
+    favoriteTrackIds: Set<String>,
+    onCreateRequestHandled: () -> Unit,
+    onPickerRequestHandled: () -> Unit,
+    onSelectPlaylist: (String?) -> Unit,
+    onCreatePlaylist: (String) -> Unit,
+    onRenamePlaylist: (String, String) -> Unit,
+    onDeletePlaylist: (String) -> Unit,
+    onSavePlaylistItems: (String, List<PlaylistTrackRef>) -> Unit,
+    onRemoveTrackFromPlaylist: (String, String) -> Unit,
+    onPlayFromPlaylist: (List<AudioTrack>, AudioTrack) -> Unit,
+    onToggleFavorite: (String) -> Unit,
+    onExportPlaylist: (Playlist) -> Unit,
+) {
+    val selected = playlists.firstOrNull { it.id == selectedPlaylistId }
+    var showCreate by remember { mutableStateOf(false) }
+    var renameTarget by remember { mutableStateOf<Playlist?>(null) }
+    var deleteTarget by remember { mutableStateOf<Playlist?>(null) }
+    var pickerTarget by remember { mutableStateOf<Playlist?>(null) }
+    val trackNotePainter = painterResource(R.drawable.ic_tracks)
+    var selectedForDelete by remember(selectedPlaylistId) { mutableStateOf<Set<String>>(emptySet()) }
+    val libraryById = remember(allLibraryTracks) { allLibraryTracks.associateBy { it.id } }
+
+    LaunchedEffect(showCreateRequest) {
+        if (showCreateRequest) {
+            showCreate = true
+            onCreateRequestHandled()
+        }
+    }
+    LaunchedEffect(pickerRequestId) {
+        if (pickerRequestId != null) {
+            pickerTarget = playlists.firstOrNull { it.id == pickerRequestId }
+            onPickerRequestHandled()
+        }
+    }
+
+    val selectionMode = selectedForDelete.isNotEmpty()
+    var reorderedItems by remember(selected?.id, selected?.items) {
+        mutableStateOf(selected?.items.orEmpty())
+    }
+    var draggedTrackId by remember { mutableStateOf<String?>(null) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    val rowHeightPx = with(LocalDensity.current) { 66.dp.toPx() }
+    val haptic = LocalHapticFeedback.current
+    val canReorder = selected != null &&
+        !selectionMode &&
+        detailSort.field == SortField.NONE &&
+        searchQuery.isBlank()
+    BackHandler(enabled = selectionMode) { selectedForDelete = emptySet() }
+    BackHandler(enabled = selected != null && !selectionMode) { onSelectPlaylist(null) }
+
+    if (selected == null) {
+        val query = searchQuery.trim().lowercase(Locale.ROOT)
+        val visible = remember(playlists, query, listSort) {
+            val filtered = if (query.isEmpty()) playlists else playlists.filter { it.name.lowercase(Locale.ROOT).contains(query) }
+            val sorted = when (listSort.field) {
+                SortField.NONE -> filtered
+                SortField.TITLE -> filtered.sortedBy { it.name.lowercase(Locale.ROOT) }
+                SortField.TRACK_COUNT -> filtered.sortedBy { it.items.size }
+                SortField.DURATION -> filtered.sortedBy { playlist -> playlist.items.sumOf { it.durationMs } }
+                SortField.DATE_ADDED -> filtered.sortedBy { it.createdAtMillis }
+                else -> filtered
+            }
+            if (listSort.direction == SortDirection.DESC && listSort.field != SortField.NONE) sorted.reversed() else sorted
+        }
+        Column(modifier = Modifier.fillMaxSize()) {
+            AnimatedVisibility(visible = showCreate) {
+                Column {
+                    InlinePlaylistInputBar(
+                        initialText = "",
+                        placeholder = stringResource(R.string.playlist_name_hint),
+                        onConfirm = {
+                            showCreate = false
+                            onCreatePlaylist(it)
+                        },
+                        onCancel = { showCreate = false },
+                    )
+                    Spacer(Modifier.height(10.dp))
+                }
+            }
+            if (visible.isEmpty()) {
+                EmptyStateCard(
+                    title = stringResource(R.string.playlist_empty_title),
+                    body = stringResource(R.string.playlist_empty_hint),
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                    contentPadding = bottomContentPadding,
+                ) {
+                    items(visible, key = { it.id }) { playlist ->
+                        PlaylistRow(
+                            playlist = playlist,
+                            onOpen = { onSelectPlaylist(playlist.id) },
+                            onAdd = { pickerTarget = playlist },
+                            onRename = { renameTarget = playlist },
+                            onDelete = { deleteTarget = playlist },
+                            onExport = { onExportPlaylist(playlist) },
+                        )
+                    }
+                }
+            }
+        }
+    } else {
+        val query = searchQuery.trim().lowercase(Locale.ROOT)
+        val sourceItems = if (canReorder) reorderedItems else selected.items
+        val entries = sourceItems.mapNotNull { ref ->
+            val track = libraryById[ref.trackId]
+            val title = track?.title ?: ref.title
+            val artist = track?.artist ?: ref.artist
+            if (query.isEmpty() || title.lowercase(Locale.ROOT).contains(query) ||
+                artist.lowercase(Locale.ROOT).contains(query)
+            ) ref to track else null
+        }.let { base ->
+            val sorted = when (detailSort.field) {
+                SortField.NONE -> base
+                SortField.TITLE -> base.sortedBy { (it.first.title).lowercase(Locale.ROOT) }
+                SortField.ARTIST -> base.sortedBy { (it.first.artist).lowercase(Locale.ROOT) }
+                SortField.DURATION -> base.sortedBy { it.first.durationMs }
+                SortField.DATE_ADDED -> base.sortedBy { it.second?.dateAddedSec ?: 0L }
+                else -> base
+            }
+            if (detailSort.direction == SortDirection.DESC && detailSort.field != SortField.NONE) sorted.reversed() else sorted
+        }
+        val queue = entries.mapNotNull { it.second }
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (selectionMode) {
+                    TextButton(onClick = { selectedForDelete = emptySet() }) { Text("✕") }
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        stringResource(R.string.playlist_selected_count, selectedForDelete.size),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    TextButton(onClick = {
+                        selectedForDelete = if (selectedForDelete.size == entries.size) emptySet()
+                        else entries.map { it.first.trackId }.toSet()
+                    }) { Text(stringResource(R.string.playlist_select_all)) }
+                    TextButton(onClick = {
+                        val remaining = selected.items.filterNot { it.trackId in selectedForDelete }
+                        onSavePlaylistItems(selected.id, remaining)
+                        selectedForDelete = emptySet()
+                    }) { Text(stringResource(R.string.playlist_delete_selected, selectedForDelete.size), color = MaterialTheme.colorScheme.error) }
+                } else {
+                    Box(
+                        modifier = Modifier.size(48.dp).clip(PlaylistShape)
+                            .background(LocalAppSurfaces.current.surface1, PlaylistShape)
+                            .clickable { onSelectPlaylist(null) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        BackArrowGlyph(MaterialTheme.colorScheme.onBackground, Modifier.size(22.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(selected.name, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                        val count = selected.items.size
+                        Text(
+                            pluralStringResource(R.plurals.tracks_count, count, count),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            if (entries.isEmpty()) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp)
+                        .padding(
+                            bottom = if (hasMiniPlayer) 96.dp else 0.dp,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            stringResource(R.string.playlist_no_tracks),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedButton(onClick = { pickerTarget = selected }) {
+                            Text(stringResource(R.string.playlist_add_tracks))
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                    contentPadding = bottomContentPadding,
+                ) {
+                    items(entries, key = { it.first.trackId }) { (ref, track) ->
+                        PlaylistTrackRow(
+                            ref = ref,
+                            track = track,
+                            coverVersion = trackOverrides[track?.id ?: ref.trackId]?.coverVersion ?: 0L,
+                            trackNotePainter = trackNotePainter,
+                            isActive = track?.id == activeTrackId,
+                            isPlaying = isPlaying,
+                            selectionMode = selectionMode,
+                            selected = ref.trackId in selectedForDelete,
+                            onPlay = { track?.let { onPlayFromPlaylist(queue, it) } },
+                            onRemove = { onRemoveTrackFromPlaylist(selected.id, ref.trackId) },
+                            onToggleSelection = {
+                                selectedForDelete = if (ref.trackId in selectedForDelete)
+                                    selectedForDelete - ref.trackId else selectedForDelete + ref.trackId
+                            },
+                            isFavorite = ref.trackId in favoriteTrackIds,
+                            onToggleFavorite = onToggleFavorite,
+                            canReorder = canReorder,
+                            isDragged = draggedTrackId == ref.trackId,
+                            dragOffsetY = dragOffsetY,
+                            onDragStart = {
+                                draggedTrackId = ref.trackId
+                                dragOffsetY = 0f
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            },
+                            onDragCancel = {
+                                reorderedItems = selected.items
+                                draggedTrackId = null
+                                dragOffsetY = 0f
+                            },
+                            onDragEnd = {
+                                if (draggedTrackId != null) {
+                                    onSavePlaylistItems(selected.id, reorderedItems)
+                                }
+                                draggedTrackId = null
+                                dragOffsetY = 0f
+                            },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                dragOffsetY += amount.y
+                                val currentIndex = reorderedItems.indexOfFirst {
+                                    it.trackId == draggedTrackId
+                                }
+                                if (currentIndex >= 0) {
+                                    val targetIndex = when {
+                                        dragOffsetY >= rowHeightPx && currentIndex < reorderedItems.lastIndex ->
+                                            currentIndex + 1
+                                        dragOffsetY <= -rowHeightPx && currentIndex > 0 ->
+                                            currentIndex - 1
+                                        else -> currentIndex
+                                    }
+                                    if (targetIndex != currentIndex) {
+                                        reorderedItems = reorderedItems.toMutableList().apply {
+                                            add(targetIndex, removeAt(currentIndex))
+                                        }
+                                        dragOffsetY -= (targetIndex - currentIndex) * rowHeightPx
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    renameTarget?.let { target ->
+        InlinePlaylistInputBar(
+            initialText = target.name,
+            placeholder = stringResource(R.string.playlist_name_hint),
+            onConfirm = {
+                renameTarget = null
+                onRenamePlaylist(target.id, it)
+            },
+            onCancel = { renameTarget = null },
+        )
+    }
+    deleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text(stringResource(R.string.playlist_delete)) },
+            text = { Text(stringResource(R.string.playlist_delete_confirm, target.name)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleteTarget = null
+                    if (selectedPlaylistId == target.id) onSelectPlaylist(null)
+                    onDeletePlaylist(target.id)
+                }) { Text(stringResource(R.string.playlist_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) {
+                    Text(stringResource(R.string.playlist_cancel))
+                }
+            },
+        )
+    }
+    pickerTarget?.let { target ->
+        PlaylistPickerDialog(
+            playlist = target,
+            tracks = allLibraryTracks,
+            trackOverrides = trackOverrides,
+            onDismiss = { pickerTarget = null },
+            onSave = { refs ->
+                onSavePlaylistItems(target.id, refs)
+                pickerTarget = null
+            },
+        )
+    }
+}
+
+@Composable
+fun AddTrackToPlaylistDialog(
+    track: AudioTrack,
+    playlists: List<Playlist>,
+    onDismiss: () -> Unit,
+    onSelectPlaylist: (Playlist) -> Unit,
+    onCreateAndAdd: (String) -> Unit,
+) {
+    var creating by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (creating) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text(stringResource(R.string.playlist_name_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    LazyColumn(Modifier.heightIn(max = 260.dp)) {
+                        items(playlists, key = { it.id }) { playlist ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable { onSelectPlaylist(playlist) }
+                                    .padding(vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(playlist.name)
+                                val count = playlist.items.size
+                                Text(
+                                    pluralStringResource(R.plurals.tracks_count, count, count),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                    OutlinedButton(onClick = { creating = true }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_playlist_add),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.playlist_new))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (creating) {
+                TextButton(enabled = name.isNotBlank(), onClick = { onCreateAndAdd(name.trim()) }) {
+                    Text(stringResource(R.string.playlist_create))
+                }
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.playlist_cancel)) } },
+    )
+}
+
+@Composable
+private fun PlaylistRow(
+    playlist: Playlist,
+    onOpen: () -> Unit,
+    onAdd: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+    onExport: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(66.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .combinedClickable(onClick = onOpen)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(48.dp).background(MaterialTheme.colorScheme.surfaceVariant, PlaylistShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_playlists),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(playlist.name, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+            val count = playlist.items.size
+            Text(
+                pluralStringResource(R.plurals.tracks_count, count, count),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Box {
+            Box(Modifier.size(40.dp).clickable { menu = true }, contentAlignment = Alignment.Center) {
+                DotsMenuGlyph(MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(20.dp))
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.playlist_add_tracks)) }, onClick = { menu = false; onAdd() })
+                DropdownMenuItem(text = { Text(stringResource(R.string.playlist_export_m3u8)) }, onClick = { menu = false; onExport() })
+                DropdownMenuItem(text = { Text(stringResource(R.string.playlist_rename)) }, onClick = { menu = false; onRename() })
+                DropdownMenuItem(text = { Text(stringResource(R.string.playlist_delete)) }, onClick = { menu = false; onDelete() })
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackArrowGlyph(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val stroke = 2.1f * density
+        val cy = size.height / 2f
+        val left = size.width * 0.18f
+        val right = size.width * 0.82f
+        val wingX = size.width * 0.44f
+        val wingOffset = size.height * 0.26f
+        drawLine(color, Offset(left, cy), Offset(right, cy), stroke, StrokeCap.Round)
+        drawLine(color, Offset(wingX, cy - wingOffset), Offset(left, cy), stroke, StrokeCap.Round)
+        drawLine(color, Offset(wingX, cy + wingOffset), Offset(left, cy), stroke, StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun PlaylistTrackRow(
+    ref: PlaylistTrackRef,
+    track: AudioTrack?,
+    coverVersion: Long,
+    trackNotePainter: Painter,
+    isActive: Boolean,
+    isPlaying: Boolean,
+    selectionMode: Boolean,
+    selected: Boolean,
+    onPlay: () -> Unit,
+    onRemove: () -> Unit,
+    onToggleSelection: () -> Unit,
+    isFavorite: Boolean,
+    onToggleFavorite: (String) -> Unit,
+    canReorder: Boolean,
+    isDragged: Boolean,
+    dragOffsetY: Float,
+    onDragStart: () -> Unit,
+    onDragCancel: () -> Unit,
+    onDragEnd: () -> Unit,
+    onDrag: (androidx.compose.ui.input.pointer.PointerInputChange, androidx.compose.ui.geometry.Offset) -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    val missing = track == null
+    val dragDescription = stringResource(R.string.cd_drag_reorder)
+    val haptic = LocalHapticFeedback.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(66.dp)
+            .zIndex(if (isDragged) 1f else 0f)
+            .graphicsLayer { translationY = if (isDragged) dragOffsetY else 0f }
+            .clip(RoundedCornerShape(18.dp))
+            .combinedClickable(
+                enabled = !missing || selectionMode,
+                onClick = { if (selectionMode) onToggleSelection() else onPlay() },
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onToggleSelection()
+                },
+            )
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (selectionMode) {
+            Checkbox(
+                checked = selected,
+                onCheckedChange = { onToggleSelection() },
+                colors = CheckboxDefaults.colors(
+                    checkedColor = MaterialTheme.colorScheme.primary,
+                    checkmarkColor = MaterialTheme.colorScheme.onPrimary,
+                    uncheckedColor = MaterialTheme.colorScheme.outlineVariant,
+                ),
+            )
+            Spacer(Modifier.width(8.dp))
+        }
+        Box(
+            Modifier
+                .size(48.dp)
+                .semantics {
+                    if (canReorder) contentDescription = dragDescription
+                }
+                .pointerInput(ref.trackId, canReorder) {
+                    if (!canReorder) return@pointerInput
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { onDragStart() },
+                        onDragCancel = onDragCancel,
+                        onDragEnd = onDragEnd,
+                        onDrag = onDrag,
+                    )
+                },
+        ) {
+            TrackArtworkBox(
+                trackId = track?.id,
+                uri = track?.uri,
+                isFromSaf = track?.isFromSaf ?: false,
+                isActive = isActive,
+                isPlaying = isPlaying,
+                isUnavailable = missing,
+                coverVersion = coverVersion,
+                size = 48.dp,
+                fallbackPainter = trackNotePainter,
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(track?.title ?: ref.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                track?.artist ?: stringResource(R.string.playlist_missing_track),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (missing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+        if (isFavorite) {
+            Icon(
+                painter = painterResource(R.drawable.ic_heart_filled),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(12.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(
+            text = if (ref.durationMs > 0L) {
+                android.text.format.DateUtils.formatElapsedTime(ref.durationMs / 1_000L)
+            } else {
+                "—"
+            },
+            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 8.dp, end = 2.dp),
+        )
+        Box {
+            Box(Modifier.size(32.dp).clickable { menu = true }, contentAlignment = Alignment.Center) {
+                DotsMenuGlyph(MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(20.dp))
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            stringResource(
+                                if (isFavorite) R.string.menu_favorite_remove
+                                else R.string.menu_favorite_add,
+                            ),
+                        )
+                    },
+                    onClick = {
+                        menu = false
+                        onToggleFavorite(ref.trackId)
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.playlist_remove_track)) },
+                    onClick = { menu = false; onRemove() },
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlaylistPickerDialog(
+    playlist: Playlist,
+    tracks: List<AudioTrack>,
+    trackOverrides: Map<String, TrackOverride>,
+    onDismiss: () -> Unit,
+    onSave: (List<PlaylistTrackRef>) -> Unit,
+) {
+    var filter by remember { mutableStateOf("") }
+    var checked by remember(playlist.id) { mutableStateOf(emptySet<String>()) }
+    val existingIds = remember(playlist.items) { playlist.items.map { it.trackId }.toSet() }
+    val availableTracks = remember(tracks, existingIds) {
+        tracks.filter { it.id !in existingIds }
+    }
+    val filtered = remember(availableTracks, filter) {
+        val q = filter.trim().lowercase(Locale.ROOT)
+        if (q.isEmpty()) availableTracks else availableTracks.filter {
+            it.title.lowercase(Locale.ROOT).contains(q) || it.artist.lowercase(Locale.ROOT).contains(q)
+        }
+    }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val isDark = LocalIsDarkTheme.current
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        dragHandle = { MinimalSheetHandle() },
+        containerColor = if (isDark) Color(0xFF0E0E0E) else Color(0xFFF6F6F6),
+        contentColor = MaterialTheme.colorScheme.onBackground,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            Text(
+                playlist.name,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Spacer(Modifier.height(12.dp))
+            var search by remember { mutableStateOf(filter) }
+            val searchShape = RoundedCornerShape(10.dp)
+            BasicTextField(
+                value = search,
+                onValueChange = { value ->
+                    search = value
+                    filter = value
+                },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onBackground),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                decorationBox = { innerTextField ->
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, searchShape)
+                            .clip(searchShape).padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (search.isEmpty()) Text(stringResource(R.string.search_placeholder), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        innerTextField()
+                    }
+                },
+            )
+            Spacer(Modifier.height(8.dp))
+            if (availableTracks.isEmpty()) {
+                Text(
+                    stringResource(R.string.playlist_all_added),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .heightIn(max = 380.dp)
+                        .padding(horizontal = 8.dp),
+                    contentPadding = PaddingValues(bottom = 8.dp),
+                ) {
+                    items(filtered, key = { it.id }) { track ->
+                        val selected = track.id in checked
+                        Row(
+                            Modifier.fillMaxWidth().height(60.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color.Transparent)
+                                .clickable {
+                                checked = if (selected) checked - track.id else checked + track.id
+                                }
+                                .padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = selected,
+                                onCheckedChange = {
+                                    checked = if (selected) checked - track.id else checked + track.id
+                                },
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = MaterialTheme.colorScheme.primary,
+                                    checkmarkColor = MaterialTheme.colorScheme.onPrimary,
+                                    uncheckedColor = MaterialTheme.colorScheme.outlineVariant,
+                                ),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            TrackArtworkBox(
+                                trackId = track.id,
+                                uri = track.uri,
+                                isFromSaf = track.isFromSaf,
+                                isActive = false,
+                                coverVersion = trackOverrides[track.id]?.coverVersion ?: 0L,
+                                size = 40.dp,
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    track.title,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                )
+                                Text(
+                                    track.artist,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            Surface(
+                color = if (isDark) Color(0xFF0E0E0E) else Color(0xFFF6F6F6),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(
+                        onClick = onDismiss,
+                        colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.onBackground,
+                        ),
+                    ) {
+                        Text(stringResource(R.string.playlist_cancel))
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    TextButton(
+                        enabled = checked.isNotEmpty(),
+                        colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.primary,
+                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        ),
+                        onClick = {
+                            val added = availableTracks.filter { it.id in checked }.map {
+                                PlaylistTrackRef(it.id, it.title, it.artist, it.durationMs)
+                            }
+                            onSave(playlist.items + added)
+                        },
+                    ) { Text(stringResource(R.string.playlist_add_selected, checked.size)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun InlinePlaylistInputBar(
+    initialText: String,
+    placeholder: String,
+    onConfirm: (String) -> Unit,
+    onCancel: () -> Unit,
+) {
+    var text by remember(initialText) { mutableStateOf(initialText) }
+    val focusRequester = remember { FocusRequester() }
+    val isDark = LocalIsDarkTheme.current
+    val bg = if (isDark) Color(0xFF0E0E0E) else Color(0xFFF3F3F3)
+    val canSave = text.isNotBlank()
+
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    BackHandler(onBack = onCancel)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .height(48.dp)
+            .background(bg, PlaylistShape)
+            .border(1.dp, MaterialTheme.colorScheme.outline, PlaylistShape)
+            .padding(start = 14.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (text.isEmpty()) {
+                Text(
+                    text = placeholder,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            BasicTextField(
+                value = text,
+                onValueChange = { text = it },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                    color = MaterialTheme.colorScheme.onBackground,
+                ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(
+                    onDone = { if (canSave) onConfirm(text.trim()) },
+                ),
+                modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        Box(
+            Modifier.size(34.dp).clip(CircleShape).clickable(onClick = onCancel),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = com.example.localmusicplayer.ui.icons.AppIcons.Close,
+                contentDescription = stringResource(R.string.playlist_cancel),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        Spacer(Modifier.width(4.dp))
+        Box(
+            Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(
+                    if (canSave) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.outlineVariant,
+                )
+                .clickable(enabled = canSave) { onConfirm(text.trim()) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = com.example.localmusicplayer.ui.icons.AppIcons.Check,
+                contentDescription = stringResource(R.string.playlist_save),
+                tint = if (canSave) MaterialTheme.colorScheme.onPrimary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlaylistNameDialog(
+    title: String,
+    initial: String,
+    confirm: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var value by remember(initial) { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = value,
+                onValueChange = { value = it },
+                label = { Text(stringResource(R.string.playlist_name_hint)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            TextButton(enabled = value.isNotBlank(), onClick = { onConfirm(value.trim()) }) { Text(confirm) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.playlist_cancel)) } },
+    )
+}

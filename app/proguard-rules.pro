@@ -1,0 +1,1 @@
+# Keep rules will be added only when required by release minification.
