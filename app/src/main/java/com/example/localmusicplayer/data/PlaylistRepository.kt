@@ -4,7 +4,6 @@ import android.content.Context
 import com.example.localmusicplayer.model.Playlist
 import com.example.localmusicplayer.model.PlaylistTrackRef
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -13,22 +12,48 @@ import java.io.File
 import java.util.UUID
 
 class PlaylistRepository(context: Context) {
-    private val file = File(context.applicationContext.filesDir, "playlists.json")
-    private val tmpFile = File(context.applicationContext.filesDir, "playlists.json.tmp")
-    private val mutex = Mutex()
+    private val file = File(context.applicationContext.filesDir, FILE_NAME)
+    private val mutex = AtomicFileStore.mutexFor(FILE_NAME)
 
     suspend fun loadAll(): List<Playlist> = withContext(Dispatchers.IO) {
         mutex.withLock { readLocked() }
     }
 
-    suspend fun create(name: String): List<Playlist> = withContext(Dispatchers.IO) {
+    suspend fun create(name: String): List<Playlist> = createAndReturn(name).first
+
+    suspend fun createAndReturn(name: String): Pair<List<Playlist>, Playlist?> =
+        withContext(Dispatchers.IO) {
+            val clean = name.trim()
+            mutex.withLock {
+                val current = readLocked().toMutableList()
+                if (clean.isEmpty()) return@withLock current to null
+                val created = Playlist(
+                    id = UUID.randomUUID().toString(),
+                    name = clean,
+                    items = emptyList(),
+                    createdAtMillis = System.currentTimeMillis(),
+                )
+                current.add(created)
+                writeLocked(current)
+                current to created
+            }
+        }
+
+    suspend fun createWithItems(
+        name: String,
+        items: List<PlaylistTrackRef>,
+    ): List<Playlist> = withContext(Dispatchers.IO) {
         val clean = name.trim()
-        if (clean.isEmpty()) return@withContext mutex.withLock { readLocked() }
         mutex.withLock {
             val current = readLocked().toMutableList()
-            current.add(
-                Playlist(UUID.randomUUID().toString(), clean, emptyList(), System.currentTimeMillis()),
+            if (clean.isEmpty()) return@withLock current
+            val created = Playlist(
+                id = UUID.randomUUID().toString(),
+                name = clean,
+                items = items.distinctBy { it.trackId },
+                createdAtMillis = System.currentTimeMillis(),
             )
+            current.add(created)
             writeLocked(current)
             current
         }
@@ -103,7 +128,7 @@ class PlaylistRepository(context: Context) {
     private fun readLocked(): List<Playlist> {
         if (!file.exists()) return emptyList()
         return runCatching {
-            val root = JSONArray(file.readText())
+            val root = JSONArray(file.readText(Charsets.UTF_8))
             buildList(root.length()) {
                 for (i in 0 until root.length()) {
                     val obj = root.optJSONObject(i) ?: continue
@@ -130,6 +155,8 @@ class PlaylistRepository(context: Context) {
                     add(Playlist(id, name, refs, obj.optLong("c", 0L)))
                 }
             }
+        }.onFailure {
+            AtomicFileStore.backupCorruptFile(file)
         }.getOrDefault(emptyList())
     }
 
@@ -154,10 +181,10 @@ class PlaylistRepository(context: Context) {
                     .put("items", items),
             )
         }
-        tmpFile.writeText(root.toString())
-        if (!tmpFile.renameTo(file)) {
-            tmpFile.copyTo(file, overwrite = true)
-            tmpFile.delete()
-        }
+        AtomicFileStore.writeTextAtomic(file, root.toString())
+    }
+
+    private companion object {
+        const val FILE_NAME = "playlists.json"
     }
 }

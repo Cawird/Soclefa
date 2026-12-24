@@ -1,5 +1,6 @@
 package com.example.localmusicplayer
 
+import com.example.localmusicplayer.data.AtomicFileStore
 import com.example.localmusicplayer.data.LyricsLoader
 import com.example.localmusicplayer.model.PlaybackMode
 import com.example.localmusicplayer.model.SortDirection
@@ -7,7 +8,14 @@ import com.example.localmusicplayer.model.SortField
 import com.example.localmusicplayer.model.SortSpec
 import com.example.localmusicplayer.model.formatTrackTitle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.IOException
 
 class CoreLogicTest {
 
@@ -21,8 +29,18 @@ class CoreLogicTest {
 
     @Test
     fun formatTrackTitle_handlesCommonTagsAndFallback() {
-        assertEquals("Song Name", formatTrackTitle("Song_Name [Official Music Video]", "Song_Name [Official Music Video].mp3", "Unknown"))
-        assertEquals("Artist Track", formatTrackTitle("Artist_Track (Lyrics)", "Artist_Track (Lyrics).flac", "Unknown"))
+        assertEquals(
+            "Song Name",
+            formatTrackTitle(
+                "Song_Name [Official Music Video]",
+                "Song_Name [Official Music Video].mp3",
+                "Unknown",
+            ),
+        )
+        assertEquals(
+            "Artist Track",
+            formatTrackTitle("Artist_Track (Lyrics)", "Artist_Track (Lyrics).flac", "Unknown"),
+        )
         assertEquals("Unknown", formatTrackTitle(" ", "", "Unknown"))
         assertEquals("Unknown", formatTrackTitle("<unknown>", "<unknown>.mp3", "Unknown"))
     }
@@ -75,5 +93,90 @@ class CoreLogicTest {
         assertEquals(1, bomLines.size)
         assertEquals(1_000L, bomLines[0].timeMs)
         assertEquals("Начало", bomLines[0].text)
+    }
+
+    @Test
+    fun lyricsLoader_preservesSectionHeadersAndSkipsMetadataTags() {
+        val raw = """
+            [ar:Test Artist]
+            [ti:Test Song]
+            [offset:+500]
+            [Интро]
+            Первая строка
+            [Припев]
+            Вторая строка
+        """.trimIndent()
+        val lines = LyricsLoader.parseLrc(raw)
+        assertEquals(
+            listOf("[Интро]", "Первая строка", "[Припев]", "Вторая строка"),
+            lines.map { it.text },
+        )
+    }
+
+    @Test
+    fun lyricsLoader_supportsLongTrackTimestampsAndFormatting() {
+        val raw = "[105:09.50]Поздняя строка"
+        val lines = LyricsLoader.parseLrc(raw)
+        assertEquals(1, lines.size)
+        assertEquals(6_309_500L, lines[0].timeMs)
+        assertEquals("105:09.50", LyricsLoader.formatTimestampMs(6_309_500L))
+        assertEquals("00:05.07", LyricsLoader.formatTimestampMs(5_070L))
+    }
+
+    @Test
+    fun lyricsLoader_parseForSyncPreservesOrderAndMultiTags() {
+        val raw = """
+            [ti:Title]
+            [00:10.00]Строка 1
+            [Припев]
+            [00:20.00][01:00.00]Повтор
+        """.trimIndent()
+        val lines = LyricsLoader.parseForSync(raw)
+        assertEquals(4, lines.size)
+        assertEquals(10_000L, lines[0].timeMs)
+        assertNull(lines[1].timeMs)
+        assertEquals("[Припев]", lines[1].text)
+        assertEquals(20_000L, lines[2].timeMs)
+        assertEquals(60_000L, lines[3].timeMs)
+    }
+
+    @Test
+    fun atomicFileStore_sha256DistinguishesSimilarIds() {
+        val first = AtomicFileStore.sha256Hex("saf:a/b.mp3")
+        val second = AtomicFileStore.sha256Hex("saf:a_b.mp3")
+        assertEquals(64, first.length)
+        assertNotEquals(first, second)
+        assertTrue(first.all { it in '0'..'9' || it in 'a'..'f' })
+    }
+
+    @Test(expected = IOException::class)
+    fun atomicFileStore_readBoundedUtf8RejectsOversizedStream() {
+        val data = "0123456789".toByteArray(Charsets.UTF_8)
+        AtomicFileStore.readBoundedUtf8(ByteArrayInputStream(data), maxBytes = 5L)
+    }
+
+    @Test
+    fun atomicFileStore_writeMoveAndCorruptBackup() {
+        val dir = File(System.getProperty("java.io.tmpdir"), "soclefa_test_${System.nanoTime()}")
+        assertTrue(dir.mkdirs())
+        try {
+            val target = File(dir, "sample.json")
+            AtomicFileStore.writeTextAtomic(target, """{"ok":true}""")
+            assertEquals("""{"ok":true}""", target.readText(Charsets.UTF_8))
+
+            AtomicFileStore.backupCorruptFile(target)
+            val corrupt = File(dir, "sample.json.corrupt")
+            assertTrue(corrupt.isFile)
+            assertEquals("""{"ok":true}""", corrupt.readText(Charsets.UTF_8))
+
+            val source = File(dir, "incoming.json")
+            AtomicFileStore.writeTextAtomic(source, """{"ok":2}""")
+            AtomicFileStore.moveFileAtomic(source, target)
+            assertFalse(source.exists())
+            assertEquals("""{"ok":2}""", target.readText(Charsets.UTF_8))
+            assertTrue(dir.listFiles().orEmpty().none { it.name.endsWith(".tmp") })
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }

@@ -10,8 +10,8 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
-import androidx.media3.session.SessionToken
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionToken
 import com.example.localmusicplayer.model.AudioTrack
 import com.example.localmusicplayer.model.PlaybackMode
 import com.example.localmusicplayer.model.PlaybackUiState
@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 
 class PlaybackController(
     context: Context,
+    @Suppress("UNUSED_PARAMETER")
     private val onModeChanged: (PlaybackMode) -> Unit,
     private val onSavePosition: (trackId: String?, positionMs: Long) -> Unit,
 ) {
@@ -40,7 +41,6 @@ class PlaybackController(
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
     private var progressJob: Job? = null
-    private var currentBaseQueue: List<AudioTrack> = emptyList()
 
     private val _state = MutableStateFlow(PlaybackUiState())
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
@@ -94,8 +94,12 @@ class PlaybackController(
 
     fun connect(initialMode: PlaybackMode) {
         if (controllerFuture != null) return
-        _state.update { it.copy(playbackMode = initialMode) }
-        PlaybackRuntime.setMode(initialMode)
+        if (!PlaybackRuntime.hasLoadedMode) {
+            _state.update { it.copy(playbackMode = initialMode) }
+            PlaybackRuntime.setMode(initialMode)
+        } else {
+            _state.update { it.copy(playbackMode = PlaybackRuntime.playbackMode.value) }
+        }
         scope.launch {
             PlaybackRuntime.playbackMode.collect { mode ->
                 _state.update { it.copy(playbackMode = mode) }
@@ -108,11 +112,18 @@ class PlaybackController(
 
         future.addListener(
             {
+                if (controllerFuture !== future) return@addListener
                 runCatching { future.get() }
                     .onSuccess { mediaController ->
+                        if (controllerFuture !== future) {
+                            mediaController.release()
+                            return@onSuccess
+                        }
                         controller = mediaController
                         mediaController.addListener(listener)
-                        applyRepeatMode(mediaController, _state.value.playbackMode)
+                        if (!PlaybackRuntime.hasLoadedMode) {
+                            applyRepeatMode(mediaController, _state.value.playbackMode)
+                        }
                         syncFromController()
                         updateProgressTicker()
                     }
@@ -121,17 +132,10 @@ class PlaybackController(
         )
     }
 
-    fun setInitialModeIfDisconnected(mode: PlaybackMode) {
-        if (controller?.mediaItemCount == 0 || controller == null) {
-            _state.update { it.copy(playbackMode = mode) }
-        }
-    }
-
     fun playFromQueue(queue: List<AudioTrack>, startTrack: AudioTrack) {
         val player = controller ?: return
         if (queue.isEmpty()) return
 
-        currentBaseQueue = queue
         PlaybackRuntime.baseQueue = queue
         val mode = _state.value.playbackMode
 
@@ -273,6 +277,9 @@ class PlaybackController(
     }
 
     fun updateActiveTrackMetadata(track: AudioTrack) {
+        PlaybackRuntime.baseQueue = PlaybackRuntime.baseQueue.map {
+            if (it.id == track.id) track else it
+        }
         val player = controller ?: return
         if (player.currentMediaItem?.mediaId != track.id) return
         val idx = player.currentMediaItemIndex
@@ -296,44 +303,11 @@ class PlaybackController(
         saveSnapshot()
         progressJob?.cancel()
         controller?.removeListener(listener)
-        controllerFuture?.let { MediaController.releaseFuture(it) }
+        val future = controllerFuture
         controllerFuture = null
+        future?.let { MediaController.releaseFuture(it) }
         controller = null
         scope.cancel()
-    }
-
-    private fun rebuildAroundCurrentItem(player: MediaController, mode: PlaybackMode) {
-        val currentId = player.currentMediaItem?.mediaId ?: return
-        val currentIndex = player.currentMediaItemIndex
-        val total = player.mediaItemCount
-
-        // Remove tail first, then head, so the active track stays playing seamlessly at index 0.
-        if (currentIndex + 1 < total) {
-            player.removeMediaItems(currentIndex + 1, total)
-        }
-        if (currentIndex > 0) {
-            player.removeMediaItems(0, currentIndex)
-        }
-
-        if (mode == PlaybackMode.SHUFFLE_ONCE) {
-            val remaining = currentBaseQueue.filter { it.id != currentId }.shuffled()
-            if (remaining.isNotEmpty()) {
-                player.addMediaItems(1, remaining.map(::toMediaItem))
-            }
-        } else {
-            val posInBase = currentBaseQueue.indexOfFirst { it.id == currentId }
-            if (posInBase >= 0) {
-                if (posInBase > 0) {
-                    val before = currentBaseQueue.subList(0, posInBase).map(::toMediaItem)
-                    player.addMediaItems(0, before)
-                }
-                if (posInBase + 1 < currentBaseQueue.size) {
-                    val after = currentBaseQueue.subList(posInBase + 1, currentBaseQueue.size)
-                        .map(::toMediaItem)
-                    player.addMediaItems(posInBase + 1, after)
-                }
-            }
-        }
     }
 
     private fun applyRepeatMode(player: MediaController, mode: PlaybackMode) {

@@ -28,12 +28,14 @@ import com.example.localmusicplayer.model.AudioTrack
 import com.example.localmusicplayer.model.PlaybackMode
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -42,33 +44,54 @@ class PlaybackService : MediaSessionService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var preferences: PlayerPreferences
+    private lateinit var eqRepository: EqualizerRepository
+
     private var mediaSession: MediaSession? = null
     private var exoPlayer: ExoPlayer? = null
     private var sleepJob: Job? = null
     private var fadeJob: Job? = null
-    private lateinit var eqRepository: EqualizerRepository
+    private var eqSaveJob: Job? = null
+    private var isFadingOut = false
+    private var isInternalPlaybackChange = false
+    private val isPlayingFlow = MutableStateFlow(false)
+
+    private val eqLoaded = CompletableDeferred<Unit>()
     private var eqConfig = EqualizerConfig()
     private var equalizer: Equalizer? = null
-    private var currentSessionId = -1
+    private var currentSessionId = C.AUDIO_SESSION_ID_UNSET
     private var eqSupported = true
-    private var eqSaveJob: Job? = null
 
     private val playerListener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            cancelFadeAndRestoreVolume()
             applyEffectiveEqualizer(mediaItem?.mediaId)
-            if (PlaybackRuntime.sleepTimer.value.preset == SleepTimerPreset.END_OF_TRACK &&
-                (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
-                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT)
+            if (
+                PlaybackRuntime.sleepTimer.value.preset == SleepTimerPreset.END_OF_TRACK &&
+                (
+                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
+                        reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+                    )
             ) {
                 finishSleepTimer()
             }
         }
 
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            isPlayingFlow.value = isPlaying
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!isInternalPlaybackChange && (isFadingOut || fadeJob?.isActive == true)) {
+                cancelFadeAndRestoreVolume()
+            }
+        }
+
         override fun onPlaybackStateChanged(playbackState: Int) {
-            if (playbackState == Player.STATE_ENDED &&
-                PlaybackRuntime.sleepTimer.value.preset == SleepTimerPreset.END_OF_TRACK
-            ) {
-                finishSleepTimer()
+            if (playbackState == Player.STATE_ENDED) {
+                cancelFadeAndRestoreVolume()
+                if (PlaybackRuntime.sleepTimer.value.preset == SleepTimerPreset.END_OF_TRACK) {
+                    finishSleepTimer()
+                }
             }
         }
     }
@@ -99,7 +122,10 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onPostConnect(session: MediaSession, controller: MediaSession.ControllerInfo) {
-            session.setCustomLayout(controller, listOf(buildModeButton(PlaybackRuntime.playbackMode.value)))
+            session.setCustomLayout(
+                controller,
+                listOf(buildModeButton(PlaybackRuntime.playbackMode.value)),
+            )
         }
 
         override fun onCustomCommand(
@@ -132,35 +158,39 @@ class PlaybackService : MediaSessionService() {
                     Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
                 PlaybackRuntime.ACTION_EQ_SET_ENABLED -> {
-                    eqConfig = eqConfig.copy(
-                        enabled = args.getBoolean(PlaybackRuntime.EXTRA_EQ_BOOL, false),
-                    )
-                    applyEffectiveEqualizer(session.player.currentMediaItem?.mediaId)
-                    persistEqConfigSoon()
+                    val enabled = args.getBoolean(PlaybackRuntime.EXTRA_EQ_BOOL, false)
+                    runAfterEqLoaded {
+                        eqConfig = eqConfig.copy(enabled = enabled)
+                        applyEffectiveEqualizer(session.player.currentMediaItem?.mediaId)
+                        persistEqConfigSoon()
+                    }
                     Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
                 PlaybackRuntime.ACTION_EQ_SET_APPLY_ALL -> {
                     val applyAll = args.getBoolean(PlaybackRuntime.EXTRA_EQ_BOOL, false)
-                    val trackId = session.player.currentMediaItem?.mediaId
-                    val seededGlobal = if (
-                        applyAll && eqConfig.globalBandsMb.all { it == 0 } && trackId != null
-                    ) {
-                        eqConfig.perTrackBandsMb[trackId] ?: eqConfig.globalBandsMb
-                    } else {
-                        eqConfig.globalBandsMb
+                    runAfterEqLoaded {
+                        val trackId = session.player.currentMediaItem?.mediaId
+                        val seededGlobal = if (
+                            applyAll && eqConfig.globalBandsMb.all { it == 0 } && trackId != null
+                        ) {
+                            eqConfig.perTrackBandsMb[trackId] ?: eqConfig.globalBandsMb
+                        } else {
+                            eqConfig.globalBandsMb
+                        }
+                        eqConfig = eqConfig.copy(applyToAll = applyAll, globalBandsMb = seededGlobal)
+                        applyEffectiveEqualizer(trackId)
+                        persistEqConfigSoon()
                     }
-                    eqConfig = eqConfig.copy(applyToAll = applyAll, globalBandsMb = seededGlobal)
-                    applyEffectiveEqualizer(trackId)
-                    persistEqConfigSoon()
                     Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
                 PlaybackRuntime.ACTION_EQ_SET_BAND -> {
                     val bandIndex = args.getInt(PlaybackRuntime.EXTRA_EQ_BAND, -1)
                     val levelMb = args.getInt(PlaybackRuntime.EXTRA_EQ_LEVEL, 0)
-                    val eq = equalizer
-                    val trackId = session.player.currentMediaItem?.mediaId
-                    if (eq != null && bandIndex in 0 until eq.numberOfBands.toInt()) {
+                    runAfterEqLoaded {
+                        val eq = equalizer ?: return@runAfterEqLoaded
                         val count = eq.numberOfBands.toInt()
+                        if (bandIndex !in 0 until count) return@runAfterEqLoaded
+                        val trackId = session.player.currentMediaItem?.mediaId
                         val base = if (eqConfig.applyToAll) {
                             eqConfig.globalBandsMb
                         } else {
@@ -170,8 +200,11 @@ class PlaybackService : MediaSessionService() {
                         val minMb = range.getOrElse(0) { -1500 }.toInt()
                         val maxMb = range.getOrElse(1) { 1500 }.toInt()
                         val updated = List(count) { index ->
-                            if (index == bandIndex) levelMb.coerceIn(minMb, maxMb)
-                            else base.getOrElse(index) { 0 }.coerceIn(minMb, maxMb)
+                            if (index == bandIndex) {
+                                levelMb.coerceIn(minMb, maxMb)
+                            } else {
+                                base.getOrElse(index) { 0 }.coerceIn(minMb, maxMb)
+                            }
                         }
                         eqConfig = if (eqConfig.applyToAll) {
                             eqConfig.copy(enabled = true, globalBandsMb = updated)
@@ -190,20 +223,36 @@ class PlaybackService : MediaSessionService() {
                 }
                 PlaybackRuntime.ACTION_EQ_APPLY_LEVELS -> {
                     val levels = args.getIntArray(PlaybackRuntime.EXTRA_EQ_LEVELS)?.toList().orEmpty()
-                    val trackId = session.player.currentMediaItem?.mediaId
                     if (levels.isNotEmpty()) {
-                        val eq = equalizer
-                        val range = eq?.bandLevelRange
-                        val minMb = range?.getOrElse(0) { -1500 }?.toInt() ?: -1500
-                        val maxMb = range?.getOrElse(1) { 1500 }?.toInt() ?: 1500
-                        val normalized = levels.map { it.coerceIn(minMb, maxMb) }
+                        runAfterEqLoaded {
+                            val trackId = session.player.currentMediaItem?.mediaId
+                            val range = equalizer?.bandLevelRange
+                            val minMb = range?.getOrElse(0) { -1500 }?.toInt() ?: -1500
+                            val maxMb = range?.getOrElse(1) { 1500 }?.toInt() ?: 1500
+                            val normalized = levels.map { it.coerceIn(minMb, maxMb) }
+                            eqConfig = if (eqConfig.applyToAll) {
+                                eqConfig.copy(enabled = true, globalBandsMb = normalized)
+                            } else if (trackId != null) {
+                                eqConfig.copy(
+                                    enabled = true,
+                                    perTrackBandsMb = eqConfig.perTrackBandsMb + (trackId to normalized),
+                                )
+                            } else {
+                                eqConfig
+                            }
+                            applyEffectiveEqualizer(trackId)
+                            persistEqConfigSoon()
+                        }
+                    }
+                    Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
+                PlaybackRuntime.ACTION_EQ_RESET -> {
+                    runAfterEqLoaded {
+                        val trackId = session.player.currentMediaItem?.mediaId
                         eqConfig = if (eqConfig.applyToAll) {
-                            eqConfig.copy(enabled = true, globalBandsMb = normalized)
+                            eqConfig.copy(globalBandsMb = emptyList())
                         } else if (trackId != null) {
-                            eqConfig.copy(
-                                enabled = true,
-                                perTrackBandsMb = eqConfig.perTrackBandsMb + (trackId to normalized),
-                            )
+                            eqConfig.copy(perTrackBandsMb = eqConfig.perTrackBandsMb - trackId)
                         } else {
                             eqConfig
                         }
@@ -212,23 +261,11 @@ class PlaybackService : MediaSessionService() {
                     }
                     Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
-                PlaybackRuntime.ACTION_EQ_RESET -> {
-                    val trackId = session.player.currentMediaItem?.mediaId
-                    eqConfig = if (eqConfig.applyToAll) {
-                        eqConfig.copy(globalBandsMb = emptyList())
-                    } else if (trackId != null) {
-                        eqConfig.copy(perTrackBandsMb = eqConfig.perTrackBandsMb - trackId)
-                    } else {
-                        eqConfig
-                    }
-                    applyEffectiveEqualizer(trackId)
-                    persistEqConfigSoon()
-                    Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
-                }
                 PlaybackRuntime.ACTION_EQ_RELOAD -> {
                     eqSaveJob?.cancel()
                     serviceScope.launch {
                         eqConfig = eqRepository.load()
+                        eqLoaded.complete(Unit)
                         applyEffectiveEqualizer(session.player.currentMediaItem?.mediaId)
                     }
                     Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
@@ -278,7 +315,9 @@ class PlaybackService : MediaSessionService() {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val sessionActivity = PendingIntent.getActivity(
-            this, 0, launchIntent,
+            this,
+            0,
+            launchIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
@@ -291,15 +330,21 @@ class PlaybackService : MediaSessionService() {
         session.setCustomLayout(listOf(buildModeButton(PlaybackRuntime.playbackMode.value)))
 
         serviceScope.launch {
-            eqConfig = eqRepository.load()
+            try {
+                eqConfig = eqRepository.load()
+            } finally {
+                eqLoaded.complete(Unit)
+            }
             applyEffectiveEqualizer(session.player.currentMediaItem?.mediaId)
         }
 
         serviceScope.launch {
             val savedMode = preferences.settings.first().playbackMode
-            PlaybackRuntime.setMode(savedMode)
-            applyRepeatMode(player, savedMode)
-            session.setCustomLayout(listOf(buildModeButton(savedMode)))
+            if (!PlaybackRuntime.hasLoadedMode) {
+                PlaybackRuntime.setMode(savedMode, fromService = true)
+                applyRepeatMode(player, savedMode)
+                session.setCustomLayout(listOf(buildModeButton(savedMode)))
+            }
         }
     }
 
@@ -307,16 +352,35 @@ class PlaybackService : MediaSessionService() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = mediaSession?.player
-        if (player == null || !player.playWhenReady || player.mediaItemCount == 0 ||
+        if (
+            player == null ||
+            !player.playWhenReady ||
+            player.mediaItemCount == 0 ||
             player.playbackState == Player.STATE_ENDED
-        ) stopSelf()
+        ) {
+            stopSelf()
+        }
     }
 
     override fun onDestroy() {
         sleepJob?.cancel()
         fadeJob?.cancel()
+        isFadingOut = false
+
+        val shouldFlushEq = eqSaveJob?.isActive == true
         eqSaveJob?.cancel()
+        eqSaveJob = null
+        if (shouldFlushEq && ::eqRepository.isInitialized && eqLoaded.isCompleted) {
+            val snapshot = eqConfig
+            val repo = eqRepository
+            CoroutineScope(Dispatchers.IO).launch {
+                runCatching { repo.save(snapshot) }
+            }
+        }
+
         PlaybackRuntime.setSleepTimer(SleepTimerState())
+        PlaybackRuntime.baseQueue = emptyList()
+        PlaybackRuntime.hasLoadedMode = false
         exoPlayer?.removeAnalyticsListener(analyticsListener)
         mediaSession?.run {
             player.volume = 1f
@@ -328,14 +392,32 @@ class PlaybackService : MediaSessionService() {
         exoPlayer = null
         runCatching { equalizer?.release() }
         equalizer = null
+        currentSessionId = C.AUDIO_SESSION_ID_UNSET
         PlaybackRuntime.setEqualizerState(EqualizerUiState())
         serviceScope.cancel()
         super.onDestroy()
     }
 
+    private fun runAfterEqLoaded(block: () -> Unit) {
+        if (eqLoaded.isCompleted) {
+            block()
+        } else {
+            serviceScope.launch {
+                eqLoaded.await()
+                block()
+            }
+        }
+    }
+
     @OptIn(UnstableApi::class)
     private fun attachEqualizer(sessionId: Int) {
-        if (sessionId <= 0) return
+        if (sessionId <= 0 || sessionId == C.AUDIO_SESSION_ID_UNSET) {
+            runCatching { equalizer?.release() }
+            equalizer = null
+            currentSessionId = C.AUDIO_SESSION_ID_UNSET
+            applyEffectiveEqualizer(mediaSession?.player?.currentMediaItem?.mediaId)
+            return
+        }
         if (sessionId == currentSessionId && equalizer != null) return
 
         runCatching { equalizer?.release() }
@@ -404,14 +486,17 @@ class PlaybackService : MediaSessionService() {
                 activeTrackId = trackId,
             )
         }
+
         stateResult.onSuccess(PlaybackRuntime::setEqualizerState)
             .onFailure {
-                eqSupported = false
+                // Release broken effect instance, but keep eqSupported so next session can retry.
                 runCatching { eq.release() }
                 equalizer = null
+                currentSessionId = C.AUDIO_SESSION_ID_UNSET
                 PlaybackRuntime.setEqualizerState(
                     EqualizerUiState(
-                        isSupported = false,
+                        isSupported = eqSupported,
+                        isReady = false,
                         enabled = eqConfig.enabled,
                         applyToAll = eqConfig.applyToAll,
                         activeTrackId = trackId,
@@ -429,17 +514,56 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    private fun currentTargetVolume(): Float {
+        val sleep = PlaybackRuntime.sleepTimer.value
+        return if (
+            sleep.isActive &&
+            sleep.preset != SleepTimerPreset.END_OF_TRACK &&
+            sleep.remainingMs in 1L..SLEEP_FADE_WINDOW_MS
+        ) {
+            (sleep.remainingMs.toFloat() / SLEEP_FADE_WINDOW_MS).coerceIn(0f, 1f)
+        } else {
+            1f
+        }
+    }
+
+    private fun cancelFadeAndRestoreVolume() {
+        val hadFade = fadeJob?.isActive == true || isFadingOut
+        fadeJob?.cancel()
+        fadeJob = null
+        isFadingOut = false
+        if (hadFade) {
+            mediaSession?.player?.volume = currentTargetVolume()
+        }
+    }
+
+    private inline fun performInternalPlaybackChange(block: () -> Unit) {
+        isInternalPlaybackChange = true
+        try {
+            block()
+        } finally {
+            isInternalPlaybackChange = false
+        }
+    }
+
     private fun toggleWithFade(player: Player) {
         if (player.mediaItemCount == 0) return
         fadeJob?.cancel()
+        isFadingOut = false
 
-        val sleepActive = PlaybackRuntime.sleepTimer.value.let {
+        val inSleepFade = PlaybackRuntime.sleepTimer.value.let {
             it.isActive &&
                 it.preset != SleepTimerPreset.END_OF_TRACK &&
-                it.remainingMs in 1L..8_000L
+                it.remainingMs in 1L..SLEEP_FADE_WINDOW_MS
         }
-        if (sleepActive) {
-            if (player.isPlaying) player.pause() else player.play()
+        if (inSleepFade) {
+            performInternalPlaybackChange {
+                if (player.isPlaying || (player.playWhenReady && player.playbackState != Player.STATE_ENDED)) {
+                    player.pause()
+                } else {
+                    player.play()
+                }
+            }
             return
         }
 
@@ -447,14 +571,23 @@ class PlaybackService : MediaSessionService() {
         val stepDelayMs = 30L
         if (player.isPlaying) {
             val startVol = player.volume.coerceIn(0f, 1f)
+            isFadingOut = true
             fadeJob = serviceScope.launch {
-                for (i in 1..steps) {
-                    delay(stepDelayMs)
-                    player.volume = startVol * (1f - i.toFloat() / steps)
+                try {
+                    for (i in 1..steps) {
+                        delay(stepDelayMs)
+                        player.volume = startVol * (1f - i.toFloat() / steps)
+                    }
+                    isFadingOut = false
+                    performInternalPlaybackChange { player.pause() }
+                    player.volume = currentTargetVolume()
+                } finally {
+                    isFadingOut = false
                 }
-                player.pause()
-                player.volume = 1f
             }
+        } else if (player.playWhenReady && player.playbackState != Player.STATE_ENDED) {
+            performInternalPlaybackChange { player.pause() }
+            player.volume = currentTargetVolume()
         } else {
             if (player.playbackState == Player.STATE_ENDED) {
                 val index = when (PlaybackRuntime.playbackMode.value) {
@@ -464,13 +597,13 @@ class PlaybackService : MediaSessionService() {
                 player.seekTo(index, 0L)
             }
             player.volume = 0f
-            player.play()
+            performInternalPlaybackChange { player.play() }
             fadeJob = serviceScope.launch {
                 for (i in 1..steps) {
                     delay(stepDelayMs)
-                    player.volume = (i.toFloat() / steps).coerceIn(0f, 1f)
+                    player.volume = currentTargetVolume() * (i.toFloat() / steps).coerceIn(0f, 1f)
                 }
-                player.volume = 1f
+                player.volume = currentTargetVolume()
             }
         }
     }
@@ -479,7 +612,7 @@ class PlaybackService : MediaSessionService() {
         val session = mediaSession ?: return
         val player = session.player
         val nextMode = PlaybackRuntime.playbackMode.value.next()
-        PlaybackRuntime.setMode(nextMode)
+        PlaybackRuntime.setMode(nextMode, fromService = true)
         applyRepeatMode(player, nextMode)
         player.shuffleModeEnabled = false
 
@@ -492,8 +625,9 @@ class PlaybackService : MediaSessionService() {
 
     private fun applySleepTimer(preset: SleepTimerPreset) {
         sleepJob?.cancel()
-        val player = mediaSession?.player
-        player?.volume = 1f
+        fadeJob?.cancel()
+        isFadingOut = false
+        mediaSession?.player?.volume = 1f
 
         when (preset) {
             SleepTimerPreset.OFF -> PlaybackRuntime.setSleepTimer(SleepTimerState())
@@ -501,23 +635,29 @@ class PlaybackService : MediaSessionService() {
                 PlaybackRuntime.setSleepTimer(SleepTimerState(preset = preset))
             else -> {
                 val totalMs = (preset.minutes ?: 0) * 60_000L
-                val fadeWindowMs = 8_000L
                 PlaybackRuntime.setSleepTimer(SleepTimerState(preset = preset, remainingMs = totalMs))
                 sleepJob = serviceScope.launch {
                     var remaining = totalMs
                     while (isActive && remaining > 0L) {
+                        if (!isPlayingFlow.value) {
+                            isPlayingFlow.first { it }
+                            continue
+                        }
                         val step = minOf(1_000L, remaining)
                         delay(step)
-                        remaining -= step
+                        if (!isPlayingFlow.value) continue
+                        remaining = (remaining - step).coerceAtLeast(0L)
                         PlaybackRuntime.setSleepTimer(
                             SleepTimerState(preset = preset, remainingMs = remaining),
                         )
-                        if (remaining in 1L..fadeWindowMs) {
+                        if (remaining in 1L..SLEEP_FADE_WINDOW_MS) {
+                            fadeJob?.cancel()
+                            isFadingOut = false
                             mediaSession?.player?.volume =
-                                (remaining.toFloat() / fadeWindowMs).coerceIn(0f, 1f)
+                                (remaining.toFloat() / SLEEP_FADE_WINDOW_MS).coerceIn(0f, 1f)
                         }
                     }
-                    if (isActive) finishSleepTimer()
+                    if (isActive && remaining <= 0L) finishSleepTimer()
                 }
             }
         }
@@ -525,8 +665,10 @@ class PlaybackService : MediaSessionService() {
 
     private fun finishSleepTimer() {
         sleepJob?.cancel()
+        fadeJob?.cancel()
+        isFadingOut = false
         mediaSession?.player?.let {
-            it.pause()
+            performInternalPlaybackChange { it.pause() }
             it.volume = 1f
         }
         PlaybackRuntime.setSleepTimer(SleepTimerState())
@@ -586,5 +728,9 @@ class PlaybackService : MediaSessionService() {
             .setUri(track.uri)
             .setMediaMetadata(meta)
             .build()
+    }
+
+    private companion object {
+        const val SLEEP_FADE_WINDOW_MS = 8_000L
     }
 }

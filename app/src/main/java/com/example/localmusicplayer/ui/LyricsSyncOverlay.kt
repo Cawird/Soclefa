@@ -52,11 +52,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.localmusicplayer.R
+import com.example.localmusicplayer.data.LyricsLoader
 import com.example.localmusicplayer.ui.icons.AppIcons
 import kotlinx.coroutines.flow.StateFlow
-import java.util.Locale
 
-private val SYNC_TAG_REGEX = Regex("""\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?]""")
 private val SyncCardShape = RoundedCornerShape(14.dp)
 
 @Composable
@@ -72,19 +71,18 @@ fun LyricsSyncOverlay(
 ) {
     BackHandler(onBack = onCancel)
 
-    val parsed = remember(initialRawText) { parseLinesForSync(initialRawText) }
-    val lines = parsed.first
-    val stamps = remember(initialRawText) {
-        mutableStateListOf<Long?>().apply { addAll(parsed.second) }
+    val parsedLines = remember(initialRawText) { LyricsLoader.parseForSync(initialRawText) }
+    val lines = remember(parsedLines) { parsedLines.map { it.text } }
+    val stamps = remember(parsedLines) {
+        mutableStateListOf<Long?>().apply { addAll(parsedLines.map { it.timeMs }) }
     }
-    var currentIndex by remember(initialRawText) {
-        val firstUnstamped = parsed.second.indexOfFirst { it == null }
+    var currentIndex by remember(parsedLines) {
+        val firstUnstamped = parsedLines.indexOfFirst { it.timeMs == null }
         mutableIntStateOf(if (firstUnstamped >= 0) firstUnstamped else lines.size)
     }
 
     val listState = rememberLazyListState()
     val haptic = LocalHapticFeedback.current
-    val positionMs by positionMsFlow.collectAsStateWithLifecycle()
     val allStamped = lines.isNotEmpty() && currentIndex >= lines.size
 
     LaunchedEffect(currentIndex) {
@@ -129,11 +127,7 @@ fun LyricsSyncOverlay(
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onBackground,
                     )
-                    Text(
-                        text = formatStamp(positionMs),
-                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+                    SyncPositionText(positionMsFlow = positionMsFlow)
                 }
                 TextButton(
                     enabled = lines.isNotEmpty(),
@@ -158,7 +152,10 @@ fun LyricsSyncOverlay(
                 contentPadding = PaddingValues(vertical = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                itemsIndexed(lines) { index, lineText ->
+                itemsIndexed(
+                    items = lines,
+                    key = { index, _ -> index },
+                ) { index, lineText ->
                     val stamp = stamps.getOrNull(index)
                     val isCurrent = index == currentIndex
                     val borderColor = if (isCurrent) {
@@ -186,7 +183,7 @@ fun LyricsSyncOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = stamp?.let(::formatStamp) ?: "--:--.--",
+                            text = stamp?.let(LyricsLoader::formatTimestampMs) ?: "--:--.--",
                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             color = when {
                                 isCurrent -> MaterialTheme.colorScheme.primary
@@ -312,7 +309,7 @@ fun LyricsSyncOverlay(
                             enabled = !allStamped && lines.isNotEmpty(),
                             onClick = {
                                 if (currentIndex in lines.indices) {
-                                    stamps[currentIndex] = positionMs
+                                    stamps[currentIndex] = positionMsFlow.value
                                     currentIndex++
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
@@ -340,47 +337,19 @@ fun LyricsSyncOverlay(
     }
 }
 
-private fun parseLinesForSync(rawText: String): Pair<List<String>, List<Long?>> {
-    val texts = mutableListOf<String>()
-    val times = mutableListOf<Long?>()
-    for (raw in rawText.removePrefix("\uFEFF").lineSequence()) {
-        val trimmed = raw.trim()
-        if (trimmed.isEmpty()) continue
-        val firstMatch = SYNC_TAG_REGEX.find(trimmed)
-        val cleanText = trimmed.replace(SYNC_TAG_REGEX, "").trim()
-        if (cleanText.isEmpty() || (firstMatch == null && cleanText.startsWith("["))) continue
-        val milliseconds = firstMatch?.let { match ->
-            val minutes = match.groupValues[1].toLongOrNull() ?: 0L
-            val seconds = match.groupValues[2].toLongOrNull() ?: 0L
-            val fraction = match.groupValues.getOrNull(3).orEmpty()
-            val fractionMs = when (fraction.length) {
-                1 -> (fraction.toLongOrNull() ?: 0L) * 100L
-                2 -> (fraction.toLongOrNull() ?: 0L) * 10L
-                3 -> fraction.toLongOrNull() ?: 0L
-                else -> 0L
-            }
-            minutes * 60_000L + seconds * 1_000L + fractionMs
-        }
-        texts.add(cleanText)
-        times.add(milliseconds)
-    }
-    return texts to times
+@Composable
+private fun SyncPositionText(positionMsFlow: StateFlow<Long>) {
+    val positionMs by positionMsFlow.collectAsStateWithLifecycle()
+    Text(
+        text = LyricsLoader.formatTimestampMs(positionMs),
+        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+        color = MaterialTheme.colorScheme.primary,
+    )
 }
 
 private fun buildLrcText(lines: List<String>, stamps: List<Long?>): String = buildString {
     lines.forEachIndexed { index, line ->
-        stamps.getOrNull(index)?.let { append(formatStampTag(it)) }
+        stamps.getOrNull(index)?.let { append("[${LyricsLoader.formatTimestampMs(it)}]") }
         appendLine(line)
     }
 }.trimEnd()
-
-private fun formatStamp(milliseconds: Long): String {
-    val safe = milliseconds.coerceAtLeast(0L)
-    val totalSeconds = safe / 1000L
-    val minutes = totalSeconds / 60L
-    val seconds = totalSeconds % 60L
-    val centiseconds = (safe % 1000L) / 10L
-    return String.format(Locale.ROOT, "%02d:%02d.%02d", minutes, seconds, centiseconds)
-}
-
-private fun formatStampTag(milliseconds: Long): String = "[${formatStamp(milliseconds)}]"

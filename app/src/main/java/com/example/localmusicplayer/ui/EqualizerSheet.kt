@@ -37,10 +37,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.localmusicplayer.R
 import com.example.localmusicplayer.playback.EqualizerUiState
+import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private data class EqPreset(val nameRes: Int, val curve: List<Float>)
@@ -278,34 +285,49 @@ private fun VerticalBandSlider(
     val currentOnChange = rememberUpdatedState(onValueChange)
     val activeColor = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
     val inactiveColor = MaterialTheme.colorScheme.outlineVariant
+    val db = (valueMb / 100f).roundToInt()
+    val dbDescription = if (db > 0) "+$db dB" else "$db dB"
 
     Canvas(
-        modifier = modifier.pointerInput(minMb, maxMb) {
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false)
-                down.consume()
-                fun dispatch(y: Float) {
-                    val fractionFromBottom =
-                        (1f - (y / size.height.coerceAtLeast(1))).coerceIn(0f, 1f)
-                    val levelMb = (minMb + (fractionFromBottom * span))
+        modifier = modifier
+            .semantics {
+                stateDescription = dbDescription
+                progressBarRangeInfo = ProgressBarRangeInfo(current = fraction, range = 0f..1f)
+                setProgress { target ->
+                    val clamped = target.coerceIn(0f, 1f)
+                    val levelMb = (minMb + (clamped * span))
                         .roundToInt()
                         .coerceIn(minMb, maxMb)
                     currentOnChange.value(levelMb)
-                }
-                dispatch(down.position.y)
-                while (true) {
-                    val event = awaitPointerEvent()
-                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                    if (change.pressed) {
-                        change.consume()
-                        dispatch(change.position.y)
-                    } else {
-                        change.consume()
-                        break
-                    }
+                    true
                 }
             }
-        },
+            .pointerInput(minMb, maxMb) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    fun dispatch(y: Float) {
+                        val fractionFromBottom =
+                            (1f - (y / size.height.coerceAtLeast(1))).coerceIn(0f, 1f)
+                        val levelMb = (minMb + (fractionFromBottom * span))
+                            .roundToInt()
+                            .coerceIn(minMb, maxMb)
+                        currentOnChange.value(levelMb)
+                    }
+                    dispatch(down.position.y)
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (change.pressed) {
+                            change.consume()
+                            dispatch(change.position.y)
+                        } else {
+                            change.consume()
+                            break
+                        }
+                    }
+                }
+            },
     ) {
         val trackWidth = 3.dp.toPx()
         val thumbRadius = 6.dp.toPx()
@@ -327,7 +349,7 @@ private fun VerticalBandSlider(
             strokeWidth = 1.dp.toPx(),
         )
         val fillTop = minOf(zeroY, thumbY)
-        val fillHeight = kotlin.math.abs(zeroY - thumbY)
+        val fillHeight = abs(zeroY - thumbY)
         if (fillHeight > 1f) {
             drawRoundRect(
                 color = activeColor,
@@ -356,6 +378,6 @@ private fun samplePreset(curve: List<Float>, bandCount: Int, minMb: Int, maxMb: 
 
 private fun formatFreq(hz: Int): String = when {
     hz >= 1000 && hz % 1000 == 0 -> "${hz / 1000} kHz"
-    hz >= 1000 -> String.format(java.util.Locale.ROOT, "%.1f kHz", hz / 1000f)
+    hz >= 1000 -> String.format(Locale.ROOT, "%.1f kHz", hz / 1000f)
     else -> "$hz Hz"
 }

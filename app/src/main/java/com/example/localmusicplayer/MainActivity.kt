@@ -7,10 +7,10 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.SystemBarStyle
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
@@ -27,39 +27,33 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
-import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import java.io.IOException
-import com.example.localmusicplayer.data.MediaStoreAudioScanner
 import com.example.localmusicplayer.data.AlbumArtLoader
 import com.example.localmusicplayer.data.BackupManager
 import com.example.localmusicplayer.data.LyricsLoader
-import com.example.localmusicplayer.data.ManualTracksRepository
 import com.example.localmusicplayer.data.M3u8Codec
+import com.example.localmusicplayer.data.ManualTracksRepository
+import com.example.localmusicplayer.data.MediaStoreAudioScanner
 import com.example.localmusicplayer.data.PlayerPreferences
 import com.example.localmusicplayer.data.PlaylistRepository
-import com.example.localmusicplayer.data.SafStorage
 import com.example.localmusicplayer.data.TrackOverride
 import com.example.localmusicplayer.data.TrackOverridesRepository
 import com.example.localmusicplayer.data.applyOverride
-import com.example.localmusicplayer.model.AudioTrack
 import com.example.localmusicplayer.model.AppThemeMode
-import com.example.localmusicplayer.model.FolderAccessMode
+import com.example.localmusicplayer.model.AudioTrack
 import com.example.localmusicplayer.model.LibrarySource
 import com.example.localmusicplayer.model.PlayerSettings
 import com.example.localmusicplayer.model.Playlist
 import com.example.localmusicplayer.model.PlaylistTrackRef
-import com.example.localmusicplayer.model.SafScanResult
-import com.example.localmusicplayer.model.SortOrder
 import com.example.localmusicplayer.playback.PlaybackController
 import com.example.localmusicplayer.ui.LibraryStatsInfo
 import com.example.localmusicplayer.ui.MusicPlayerApp
 import com.example.localmusicplayer.ui.theme.LocalMusicPlayerTheme
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -104,6 +98,7 @@ class MainActivity : ComponentActivity() {
                     },
                 )
             }
+
             var activeTab by rememberSaveable { mutableStateOf<LibrarySource?>(null) }
             val currentSource = activeTab ?: settings.librarySource
 
@@ -122,20 +117,13 @@ class MainActivity : ComponentActivity() {
             var hasAudioPermission by remember { mutableStateOf(checkAudioPerm()) }
             var askedNotificationsOnce by rememberSaveable { mutableStateOf(false) }
 
-            // Separate caches so switching between DEVICE and SAF is instant (0 ms reload!)
             var deviceTracks by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
             var deviceLoaded by remember { mutableStateOf(false) }
             var loadedIncludeNonMusic by remember { mutableStateOf<Boolean?>(null) }
             var deviceRefreshTrigger by remember { mutableIntStateOf(0) }
             var lastScannedDeviceTrigger by remember { mutableIntStateOf(-1) }
 
-            var safScanResult by remember { mutableStateOf<SafScanResult?>(null) }
-            var safLoadedUri by remember { mutableStateOf<String?>(null) }
-            var safRefreshTrigger by remember { mutableIntStateOf(0) }
-            var lastScannedSafTrigger by remember { mutableIntStateOf(-1) }
-
             var hiddenTrackIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-            var temporarySessionUri by rememberSaveable { mutableStateOf<String?>(null) }
             var isScanning by remember { mutableStateOf(false) }
             var isImporting by remember { mutableStateOf(false) }
             var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -144,12 +132,14 @@ class MainActivity : ComponentActivity() {
             var pendingLyricsTrackId by remember { mutableStateOf<String?>(null) }
             var pendingCoverTrackId by remember { mutableStateOf<String?>(null) }
             var lyricsRefreshTrigger by remember { mutableIntStateOf(0) }
+
             val playlistRepository = remember { PlaylistRepository(applicationContext) }
             val overridesRepo = remember { TrackOverridesRepository(applicationContext) }
             var trackOverrides by remember { mutableStateOf<Map<String, TrackOverride>>(emptyMap()) }
             LaunchedEffect(Unit) {
                 trackOverrides = overridesRepo.loadAll()
             }
+
             var playlists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
             var selectedPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
             LaunchedEffect(Unit) {
@@ -162,14 +152,13 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(unknownArtist) {
                 manualTracks = manualTracksRepo.loadAll(unknownArtist)
             }
+
             val combinedDeviceTracks = remember(deviceTracks, manualTracks, trackOverrides) {
-                val uris = deviceTracks.map { it.uri.toString() }.toSet()
+                val uris = deviceTracks.mapTo(HashSet(deviceTracks.size)) { it.uri.toString() }
                 (deviceTracks + manualTracks.filter { it.uri.toString() !in uris })
                     .map { track -> track.applyOverride(trackOverrides[track.id]) }
             }
             val deviceLabel = stringResource(R.string.source_device_label)
-            val folderFallbackLabel = stringResource(R.string.source_folder_fallback)
-            val folderPickerUnavailable = stringResource(R.string.folder_picker_unavailable)
             val filePickerUnavailable = stringResource(R.string.file_picker_unavailable)
 
             val playbackController = remember {
@@ -229,31 +218,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            val folderPickerLauncher = rememberLauncherForActivityResult(
-                ActivityResultContracts.OpenDocumentTree(),
-            ) { pickedUri ->
-                if (pickedUri == null) return@rememberLauncherForActivityResult
-                val previous = settings.safFolderUri
-                if (previous != null && previous != pickedUri.toString()) {
-                    SafStorage.releasePersistablePermissionIfHeld(
-                        context.contentResolver,
-                        previous.toUri(),
-                    )
-                }
-                val mode = SafStorage.takePersistablePermission(context.contentResolver, pickedUri)
-                temporarySessionUri = if (mode == FolderAccessMode.TEMPORARY_SESSION_ONLY) {
-                    pickedUri.toString()
-                } else {
-                    null
-                }
-                scope.launch {
-                    preferences.saveSafFolder(pickedUri.toString(), displayName = null)
-                    preferences.setLibrarySource(LibrarySource.SAF_FOLDER)
-                    safLoadedUri = null
-                    safRefreshTrigger++
-                }
-            }
-
             val addManualAudioLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.OpenMultipleDocuments(),
             ) { uris ->
@@ -286,10 +250,7 @@ class MainActivity : ComponentActivity() {
                         context = context,
                         targetUri = uri,
                         playlist = playlist,
-                        libraryById = (
-                            combinedDeviceTracks +
-                                (safScanResult as? SafScanResult.Success)?.tracks.orEmpty()
-                            ).associateBy { it.id },
+                        libraryById = combinedDeviceTracks.associateBy { it.id },
                     )
                     noticeMessage = resources.getString(
                         if (exported) R.string.playlist_export_ok else R.string.playlist_export_err,
@@ -307,22 +268,16 @@ class MainActivity : ComponentActivity() {
                         context = context,
                         sourceUri = uri,
                         fallbackName = fallbackName,
-                        libraryTracks = (
-                            combinedDeviceTracks +
-                                (safScanResult as? SafScanResult.Success)?.tracks.orEmpty()
-                            ).distinctBy { it.id },
+                        libraryTracks = combinedDeviceTracks,
                     )
                     if (result == null) {
                         noticeMessage = resources.getString(R.string.playlist_import_err)
                         return@launch
                     }
-                    val createdPlaylists = playlistRepository.create(result.playlistName)
-                    val created = createdPlaylists.lastOrNull()
-                    playlists = if (created == null) {
-                        createdPlaylists
-                    } else {
-                        playlistRepository.replaceItems(created.id, result.matchedRefs)
-                    }
+                    playlists = playlistRepository.createWithItems(
+                        name = result.playlistName,
+                        items = result.matchedRefs,
+                    )
                     noticeMessage = resources.getString(
                         R.string.playlist_import_summary,
                         result.playlistName,
@@ -363,7 +318,9 @@ class MainActivity : ComponentActivity() {
                             override.copy(coverVersion = override.coverVersion + 1L)
                         }
                         manualTracks = manualTracksRepo.loadAll(unknownArtist)
-                        AlbumArtLoader.clearAllCaches(context)
+                        withContext(Dispatchers.IO) {
+                            AlbumArtLoader.clearAllCaches(context)
+                        }
                         lyricsRefreshTrigger++
                         deviceLoaded = false
                         deviceRefreshTrigger++
@@ -421,15 +378,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // Cached MediaStore scan: skips re-query when returning from SAF tab
             LaunchedEffect(
                 settings.isLoaded,
-                currentSource,
                 settings.includeNonMusicAudio,
                 hasAudioPermission,
                 deviceRefreshTrigger,
             ) {
-                if (!settings.isLoaded || currentSource != LibrarySource.DEVICE) return@LaunchedEffect
+                if (!settings.isLoaded) return@LaunchedEffect
                 if (!hasAudioPermission) {
                     deviceTracks = emptyList()
                     deviceLoaded = false
@@ -452,64 +407,17 @@ class MainActivity : ComponentActivity() {
                 isScanning = false
             }
 
-            // Cached SAF scan: skips re-query when returning from Device tab
-            LaunchedEffect(
-                settings.isLoaded,
-                currentSource,
-                settings.safFolderUri,
-                safRefreshTrigger,
-            ) {
-                if (!settings.isLoaded || currentSource != LibrarySource.SAF_FOLDER) return@LaunchedEffect
-                val uriStr = settings.safFolderUri ?: run {
-                    safScanResult = null
-                    safLoadedUri = null
-                    return@LaunchedEffect
-                }
-                val needsScan = safLoadedUri != uriStr || lastScannedSafTrigger != safRefreshTrigger
-                if (!needsScan) return@LaunchedEffect
-
-                isScanning = true
-                val result = SafStorage.scanFolder(
-                    context = context,
-                    treeUri = uriStr.toUri(),
-                    allowTemporarySessionGrant = temporarySessionUri == uriStr,
-                    unknownArtist = unknownArtist,
-                )
-                safScanResult = result
-                safLoadedUri = uriStr
-                lastScannedSafTrigger = safRefreshTrigger
-                isScanning = false
-                if (result is SafScanResult.Success && result.folderDisplayName.isNotBlank()) {
-                    preferences.updateSafFolderName(uriStr, result.folderDisplayName)
-                }
-            }
-
-            val safRaw = remember(safScanResult, trackOverrides) {
-                (safScanResult as? SafScanResult.Success)?.tracks.orEmpty()
-                    .map { track -> track.applyOverride(trackOverrides[track.id]) }
-            }
             val deviceVisible by produceState(
                 initialValue = emptyList(),
                 combinedDeviceTracks,
-                settings.sortOrder,
                 searchQuery,
                 hiddenTrackIds,
             ) {
                 value = withContext(Dispatchers.Default) {
-                    filterAndSort(combinedDeviceTracks, settings.sortOrder, searchQuery, hiddenTrackIds)
+                    filterTracks(combinedDeviceTracks, searchQuery, hiddenTrackIds)
                 }
             }
-            val safVisible by produceState(
-                initialValue = emptyList(),
-                safRaw,
-                settings.sortOrder,
-                searchQuery,
-                hiddenTrackIds,
-            ) {
-                value = withContext(Dispatchers.Default) {
-                    filterAndSort(safRaw, settings.sortOrder, searchQuery, hiddenTrackIds)
-                }
-            }
+
             val favoriteTracksRaw = remember(combinedDeviceTracks, settings.favoriteTrackIds) {
                 val byId = combinedDeviceTracks.associateBy { it.id }
                 settings.favoriteTrackIds.mapNotNull { byId[it] }
@@ -520,18 +428,13 @@ class MainActivity : ComponentActivity() {
                 searchQuery,
                 hiddenTrackIds,
             ) {
-                val query = searchQuery.trim().lowercase(Locale.ROOT)
-                value = favoriteTracksRaw.filter { track ->
-                    track.id !in hiddenTrackIds &&
-                        (query.isEmpty() ||
-                            track.title.lowercase(Locale.ROOT).contains(query) ||
-                            track.artist.lowercase(Locale.ROOT).contains(query) ||
-                            track.displayName.lowercase(Locale.ROOT).contains(query))
+                value = withContext(Dispatchers.Default) {
+                    filterTracks(favoriteTracksRaw, searchQuery, hiddenTrackIds)
                 }
             }
             val visibleTracks = when (currentSource) {
                 LibrarySource.DEVICE -> deviceVisible
-                LibrarySource.SAF_FOLDER -> safVisible
+                LibrarySource.PLAYLISTS -> emptyList()
                 LibrarySource.FAVORITES -> favoriteVisible
             }
 
@@ -545,21 +448,21 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            val safStats = remember(safScanResult, safLoadedUri, hiddenTrackIds, settings.safFolderName, folderFallbackLabel) {
-                val tracks = (safScanResult as? SafScanResult.Success)?.tracks.orEmpty()
-                    .filter { it.id !in hiddenTrackIds }
+            val playlistsStats = remember(playlists) {
                 LibraryStatsInfo(
-                    title = settings.safFolderName ?: folderFallbackLabel,
-                    isLoaded = safLoadedUri != null && safScanResult is SafScanResult.Success,
-                    trackCount = tracks.size,
-                    totalDurationMs = tracks.sumOf { it.durationMs },
+                    title = "Плейлисты",
+                    isLoaded = true,
+                    trackCount = playlists.sumOf { it.items.size },
+                    totalDurationMs = playlists.sumOf { playlist ->
+                        playlist.items.sumOf { it.durationMs }
+                    },
                 )
             }
 
-            // Stable lambdas so TrackRow skips unnecessary recompositions
             val stableOnPlayTrack = remember {
                 { queue: List<AudioTrack>, track: AudioTrack ->
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    if (
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                         !askedNotificationsOnce &&
                         ContextCompat.checkSelfPermission(
                             context,
@@ -575,14 +478,6 @@ class MainActivity : ComponentActivity() {
             val stableOnRemove = remember {
                 { track: AudioTrack ->
                     hiddenTrackIds = hiddenTrackIds + track.id
-                }
-            }
-
-            val launchSafPicker: () -> Unit = {
-                try {
-                    folderPickerLauncher.launch(SafStorage.initialMusicFolderHint())
-                } catch (_: ActivityNotFoundException) {
-                    noticeMessage = folderPickerUnavailable
                 }
             }
 
@@ -603,10 +498,9 @@ class MainActivity : ComponentActivity() {
                     hasAudioPermission = hasAudioPermission,
                     tracks = visibleTracks,
                     deviceStats = deviceStats,
-                    safStats = safStats,
+                    playlistsStats = playlistsStats,
                     isScanning = isScanning,
                     isImporting = isImporting,
-                    safScanResult = safScanResult,
                     playback = playbackState,
                     positionMsFlow = playbackController.positionMs,
                     noticeMessage = noticeMessage,
@@ -631,7 +525,6 @@ class MainActivity : ComponentActivity() {
                         scope.launch { preferences.setAccentColor(color) }
                     },
                     onRequestAudioPermission = { audioPermLauncher.launch(audioPermission) },
-                    onPickSafFolder = launchSafPicker,
                     onAddManualAudio = launchManualAudioPicker,
                     onExportBackup = {
                         try {
@@ -701,15 +594,20 @@ class MainActivity : ComponentActivity() {
                                     hasCustomCover = trackOverrides[original.id]?.hasCustomCover ?: false,
                                     bumpCoverVersion = false,
                                 )
-                                val updated = original.copy(
-                                    title = title.trim().takeIf { it.isNotEmpty() } ?: original.title,
-                                    artist = artist.trim().takeIf { it.isNotEmpty() } ?: original.artist,
+                                val baseTrack = (deviceTracks + manualTracks)
+                                    .firstOrNull { it.id == original.id }
+                                    ?: original
+                                val cleanTitle = title.trim()
+                                val cleanArtist = artist.trim()
+                                val updated = baseTrack.copy(
+                                    title = cleanTitle.ifEmpty { baseTrack.title },
+                                    artist = cleanArtist.ifEmpty { baseTrack.artist },
                                 )
                                 playbackController.updateActiveTrackMetadata(updated)
                                 lyricsRefreshTrigger++
                             } catch (error: CancellationException) {
                                 throw error
-                            } catch (_: IOException) {
+                            } catch (_: Exception) {
                                 noticeMessage = resources.getString(R.string.lyrics_load_error)
                             }
                         }
@@ -718,11 +616,8 @@ class MainActivity : ComponentActivity() {
                         scope.launch {
                             AlbumArtLoader.removeCustomCover(context, track.id)
                             trackOverrides = overridesRepo.clear(track.id)
-                            val originalTrack = (
-                                deviceTracks +
-                                    manualTracks +
-                                    (safScanResult as? SafScanResult.Success)?.tracks.orEmpty()
-                                ).distinctBy { it.id }.firstOrNull { it.id == track.id }
+                            val originalTrack = (deviceTracks + manualTracks)
+                                .firstOrNull { it.id == track.id }
                             if (originalTrack != null) {
                                 playbackController.updateActiveTrackMetadata(originalTrack)
                             }
@@ -755,10 +650,8 @@ class MainActivity : ComponentActivity() {
                     onRefresh = {
                         hiddenTrackIds = emptySet()
                         AlbumArtLoader.clearNegativeCache()
-                        when (currentSource) {
-                            LibrarySource.DEVICE -> deviceRefreshTrigger++
-                            LibrarySource.SAF_FOLDER -> safRefreshTrigger++
-                            LibrarySource.FAVORITES -> Unit
+                        if (currentSource == LibrarySource.DEVICE) {
+                            deviceRefreshTrigger++
                         }
                     },
                     onPlayTrack = stableOnPlayTrack,
@@ -798,9 +691,9 @@ class MainActivity : ComponentActivity() {
                     },
                     onCreatePlaylistAndAddTrack = { name, track ->
                         scope.launch {
-                            val updatedAfterCreate = playlistRepository.create(name)
+                            val (updatedAfterCreate, created) = playlistRepository.createAndReturn(name)
                             playlists = updatedAfterCreate
-                            val created = updatedAfterCreate.lastOrNull { it.name == name } ?: return@launch
+                            if (created == null) return@launch
                             val ref = PlaylistTrackRef(track.id, track.title, track.artist, track.durationMs)
                             val (updated, _) = playlistRepository.addTrack(created.id, ref)
                             playlists = updated
@@ -833,28 +726,19 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private fun filterAndSort(
+private fun filterTracks(
     tracks: List<AudioTrack>,
-    sortOrder: SortOrder,
     searchQuery: String,
     hiddenTrackIds: Set<String>,
 ): List<AudioTrack> {
-    val query = searchQuery.trim().lowercase()
-    val filtered = tracks.asSequence()
-        .filter { it.id !in hiddenTrackIds }
-        .filter { track ->
-            query.isEmpty() ||
-                track.title.lowercase().contains(query) ||
-                track.artist.lowercase().contains(query) ||
-                track.displayName.lowercase().contains(query)
-        }
-
-    return when (sortOrder) {
-        SortOrder.TITLE -> filtered.sortedBy { it.title.lowercase() }
-        SortOrder.ARTIST -> filtered.sortedWith(
-            compareBy({ it.artist.lowercase() }, { it.title.lowercase() }),
-        )
-        SortOrder.DURATION -> filtered.sortedByDescending { it.durationMs }
-        SortOrder.DATE_ADDED -> filtered.sortedByDescending { it.dateAddedSec }
-    }.toList()
+    val query = searchQuery.trim().lowercase(Locale.ROOT)
+    return tracks.filter { track ->
+        track.id !in hiddenTrackIds &&
+            (
+                query.isEmpty() ||
+                    track.title.lowercase(Locale.ROOT).contains(query) ||
+                    track.artist.lowercase(Locale.ROOT).contains(query) ||
+                    track.displayName.lowercase(Locale.ROOT).contains(query)
+                )
+    }
 }

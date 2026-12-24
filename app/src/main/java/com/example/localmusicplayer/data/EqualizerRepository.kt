@@ -2,7 +2,6 @@ package com.example.localmusicplayer.data
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -17,9 +16,8 @@ data class EqualizerConfig(
 )
 
 class EqualizerRepository(context: Context) {
-    private val file = File(context.applicationContext.filesDir, "equalizer.json")
-    private val tmpFile = File(context.applicationContext.filesDir, "equalizer.json.tmp")
-    private val mutex = Mutex()
+    private val file = File(context.applicationContext.filesDir, FILE_NAME)
+    private val mutex = AtomicFileStore.mutexFor(FILE_NAME)
 
     suspend fun load(): EqualizerConfig = withContext(Dispatchers.IO) {
         mutex.withLock { readLocked() }
@@ -50,6 +48,8 @@ class EqualizerRepository(context: Context) {
                 globalBandsMb = global,
                 perTrackBandsMb = perTrack,
             )
+        }.onFailure {
+            AtomicFileStore.backupCorruptFile(file)
         }.getOrDefault(EqualizerConfig())
     }
 
@@ -64,10 +64,10 @@ class EqualizerRepository(context: Context) {
             }
             put("tracks", tracksObject)
         }
-        tmpFile.writeText(root.toString(), Charsets.UTF_8)
-        if (!tmpFile.renameTo(file)) {
-            tmpFile.copyTo(file, overwrite = true)
-            tmpFile.delete()
-        }
+        AtomicFileStore.writeTextAtomic(file, root.toString())
+    }
+
+    private companion object {
+        const val FILE_NAME = "equalizer.json"
     }
 }

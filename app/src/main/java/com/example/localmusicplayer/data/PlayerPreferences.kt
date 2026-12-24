@@ -9,12 +9,11 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.example.localmusicplayer.model.LibrarySource
 import com.example.localmusicplayer.model.AppAccentColor
 import com.example.localmusicplayer.model.AppThemeMode
+import com.example.localmusicplayer.model.LibrarySource
 import com.example.localmusicplayer.model.PlaybackMode
 import com.example.localmusicplayer.model.PlayerSettings
-import com.example.localmusicplayer.model.SortOrder
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -35,11 +34,8 @@ class PlayerPreferences(context: Context) {
         .map { prefs ->
             PlayerSettings(
                 isLoaded = true,
-                librarySource = enumOrDefault(prefs[KEY_LIBRARY_SOURCE], LibrarySource.DEVICE),
-                sortOrder = enumOrDefault(prefs[KEY_SORT_ORDER], SortOrder.TITLE),
+                librarySource = parseLibrarySource(prefs[KEY_LIBRARY_SOURCE]),
                 includeNonMusicAudio = prefs[KEY_INCLUDE_NON_MUSIC] ?: true,
-                safFolderUri = prefs[KEY_FOLDER_URI]?.takeIf { it.isNotBlank() },
-                safFolderName = prefs[KEY_FOLDER_NAME]?.takeIf { it.isNotBlank() },
                 playbackMode = enumOrDefault(prefs[KEY_PLAYBACK_MODE], PlaybackMode.REPEAT_QUEUE),
                 lastTrackId = prefs[KEY_LAST_TRACK_ID]?.takeIf { it.isNotBlank() },
                 lastPositionMs = prefs[KEY_LAST_POSITION_MS] ?: 0L,
@@ -54,31 +50,8 @@ class PlayerPreferences(context: Context) {
         dataStore.edit { it[KEY_LIBRARY_SOURCE] = source.name }
     }
 
-    suspend fun setSortOrder(order: SortOrder) {
-        dataStore.edit { it[KEY_SORT_ORDER] = order.name }
-    }
-
     suspend fun setIncludeNonMusicAudio(enabled: Boolean) {
         dataStore.edit { it[KEY_INCLUDE_NON_MUSIC] = enabled }
-    }
-
-    suspend fun saveSafFolder(uriString: String, displayName: String?) {
-        dataStore.edit { prefs ->
-            prefs[KEY_FOLDER_URI] = uriString
-            if (displayName.isNullOrBlank()) {
-                prefs.remove(KEY_FOLDER_NAME)
-            } else {
-                prefs[KEY_FOLDER_NAME] = displayName
-            }
-        }
-    }
-
-    suspend fun updateSafFolderName(uriString: String, displayName: String?) {
-        dataStore.edit { prefs ->
-            if (prefs[KEY_FOLDER_URI] == uriString && !displayName.isNullOrBlank()) {
-                prefs[KEY_FOLDER_NAME] = displayName
-            }
-        }
     }
 
     suspend fun setPlaybackMode(mode: PlaybackMode) {
@@ -141,6 +114,12 @@ class PlayerPreferences(context: Context) {
         dataStore.edit { it[KEY_ACCENT_COLOR] = color.name }
     }
 
+    private fun parseLibrarySource(raw: String?): LibrarySource = when (raw) {
+        "SAF_FOLDER", "PLAYLISTS" -> LibrarySource.PLAYLISTS
+        "FAVORITES" -> LibrarySource.FAVORITES
+        else -> LibrarySource.DEVICE
+    }
+
     private fun parseFavorites(raw: String?): List<String> {
         if (raw.isNullOrBlank()) return emptyList()
         return runCatching {
@@ -161,10 +140,7 @@ class PlayerPreferences(context: Context) {
 
     private companion object {
         val KEY_LIBRARY_SOURCE = stringPreferencesKey("library_source")
-        val KEY_SORT_ORDER = stringPreferencesKey("sort_order")
         val KEY_INCLUDE_NON_MUSIC = booleanPreferencesKey("include_non_music_audio")
-        val KEY_FOLDER_URI = stringPreferencesKey("music_folder_uri")
-        val KEY_FOLDER_NAME = stringPreferencesKey("music_folder_name")
         val KEY_PLAYBACK_MODE = stringPreferencesKey("playback_mode")
         val KEY_LAST_TRACK_ID = stringPreferencesKey("last_track_id")
         val KEY_LAST_POSITION_MS = longPreferencesKey("last_position_ms")

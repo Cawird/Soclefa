@@ -1,23 +1,16 @@
 package com.example.localmusicplayer.ui
 
-import android.text.format.Formatter
 import android.graphics.Bitmap
-import java.io.IOException
-import kotlinx.coroutines.CancellationException
- import androidx.compose.animation.AnimatedVisibility
+import android.text.format.Formatter
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -26,37 +19,38 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -83,7 +77,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -105,67 +98,64 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.layout.ContentScale
-import androidx.activity.compose.BackHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.localmusicplayer.R
 import com.example.localmusicplayer.data.AlbumArtLoader
-import com.example.localmusicplayer.data.LyricsLoader
 import com.example.localmusicplayer.data.LyricLine
+import com.example.localmusicplayer.data.LyricsLoader
 import com.example.localmusicplayer.data.TrackOverride
-import com.example.localmusicplayer.model.AudioTrack
 import com.example.localmusicplayer.model.AppAccentColor
 import com.example.localmusicplayer.model.AppThemeMode
-import com.example.localmusicplayer.model.FolderAccessMode
+import com.example.localmusicplayer.model.AudioTrack
 import com.example.localmusicplayer.model.LibrarySource
 import com.example.localmusicplayer.model.PlaybackMode
 import com.example.localmusicplayer.model.PlaybackUiState
 import com.example.localmusicplayer.model.PlayerSettings
 import com.example.localmusicplayer.model.Playlist
 import com.example.localmusicplayer.model.PlaylistTrackRef
-import com.example.localmusicplayer.model.SafScanResult
 import com.example.localmusicplayer.model.SortDirection
 import com.example.localmusicplayer.model.SortField
 import com.example.localmusicplayer.model.SortSpec
 import com.example.localmusicplayer.model.UiTabContext
 import com.example.localmusicplayer.playback.PlaybackRuntime
 import com.example.localmusicplayer.playback.SleepTimerPreset
-import com.example.localmusicplayer.ui.icons.SortDirectionArrow
 import com.example.localmusicplayer.ui.icons.AppIcons
 import com.example.localmusicplayer.ui.icons.DotsMenuGlyph
 import com.example.localmusicplayer.ui.icons.PlusGlyph
-import com.example.localmusicplayer.ui.theme.LocalIsDarkTheme
+import com.example.localmusicplayer.ui.icons.SortDirectionArrow
 import com.example.localmusicplayer.ui.theme.LocalAppSurfaces
+import com.example.localmusicplayer.ui.theme.LocalIsDarkTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import java.io.IOException
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToLong
@@ -248,10 +238,9 @@ fun MusicPlayerApp(
     hasAudioPermission: Boolean,
     tracks: List<AudioTrack>,
     deviceStats: LibraryStatsInfo,
-    safStats: LibraryStatsInfo,
+    playlistsStats: LibraryStatsInfo,
     isScanning: Boolean,
     isImporting: Boolean,
-    safScanResult: SafScanResult?,
     playback: PlaybackUiState,
     positionMsFlow: StateFlow<Long>,
     noticeMessage: String?,
@@ -265,7 +254,6 @@ fun MusicPlayerApp(
     onSelectThemeMode: (AppThemeMode) -> Unit,
     onSelectAccentColor: (AppAccentColor) -> Unit,
     onRequestAudioPermission: () -> Unit,
-    onPickSafFolder: () -> Unit,
     onAddManualAudio: () -> Unit,
     onImportPlaylist: () -> Unit,
     onExportPlaylist: (Playlist) -> Unit,
@@ -325,17 +313,14 @@ fun MusicPlayerApp(
     var showFavoritesPicker by remember { mutableStateOf(false) }
     var favoritesStatsOverride by remember { mutableStateOf<LibraryStatsInfo?>(null) }
     val favoritesTitle = stringResource(R.string.favorites_title)
+    val unknownArtist = stringResource(R.string.unknown_artist)
 
-    val deviceListState = rememberLazyListState()
-    val safListState = rememberLazyListState()
-    val activeListState = when (settings.librarySource) {
-        LibrarySource.DEVICE -> deviceListState
-        LibrarySource.SAF_FOLDER -> safListState
-        LibrarySource.FAVORITES -> deviceListState
+    val listState = rememberLazyListState()
+    val favoriteIdsSet = remember(settings.favoriteTrackIds) { settings.favoriteTrackIds.toSet() }
+    val currentTrack = remember(allLibraryTracks, playback.currentTrackId) {
+        playback.currentTrackId?.let { id -> allLibraryTracks.firstOrNull { it.id == id } }
     }
-    val isListScrolling by remember(activeListState) {
-        derivedStateOf { activeListState.isScrollInProgress }
-    }
+    val currentIsFavorite = playback.currentTrackId != null && playback.currentTrackId in favoriteIdsSet
 
     val uiContext = when {
         settings.librarySource == LibrarySource.DEVICE -> UiTabContext.ALL_MUSIC
@@ -354,602 +339,622 @@ fun MusicPlayerApp(
             SortField.NONE -> tracks
             SortField.TITLE -> tracks.sortedBy { it.title.lowercase(Locale.ROOT) }
             SortField.ARTIST -> tracks.sortedWith(
-                compareBy<AudioTrack> { it.artist.lowercase(Locale.ROOT) }.thenBy { it.title.lowercase(Locale.ROOT) },
+                compareBy<AudioTrack> { it.artist.lowercase(Locale.ROOT) }
+                    .thenBy { it.title.lowercase(Locale.ROOT) },
             )
             SortField.DURATION -> tracks.sortedBy { it.durationMs }
             SortField.DATE_ADDED -> tracks.sortedBy { it.dateAddedSec }
             SortField.TRACK_COUNT -> tracks
         }.let { sorted ->
-            if (activeSort.direction == SortDirection.DESC &&
-                activeSort.field != SortField.NONE
-            ) sorted.reversed() else sorted
+            if (activeSort.direction == SortDirection.DESC && activeSort.field != SortField.NONE) {
+                sorted.reversed()
+            } else {
+                sorted
+            }
         }
     }
-
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
         ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Top bar: Search pill + Settings gear
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
             ) {
-                SearchBarPill(
-                    query = searchQuery,
-                    onQueryChange = onSearchQueryChange,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(
-                    onClick = { showSettingsSheet = true },
-                    modifier = Modifier.size(46.dp),
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_settings),
-                        contentDescription = stringResource(R.string.cd_settings),
-                        tint = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.size(24.dp),
+                    SearchBarPill(
+                        query = searchQuery,
+                        onQueryChange = onSearchQueryChange,
+                        modifier = Modifier.weight(1f),
                     )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // 4-button action bar (hold source button to view library stats!)
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).graphicsLayer(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ActionToggleButton(
-                    icon = R.drawable.ic_tracks,
-                    contentDescription = stringResource(R.string.cd_source_device),
-                    selected = settings.librarySource == LibrarySource.DEVICE,
-                    animateGlow = settings.librarySource == LibrarySource.DEVICE && !isListScrolling,
-                    onClick = { onSelectSource(LibrarySource.DEVICE) },
-                    onLongClick = { statsDialogSource = LibrarySource.DEVICE },
-                    modifier = Modifier.weight(1f),
-                )
-                ActionToggleButton(
-                    icon = R.drawable.ic_playlists,
-                    contentDescription = stringResource(R.string.cd_source_folder),
-                    selected = settings.librarySource == LibrarySource.SAF_FOLDER,
-                    animateGlow = settings.librarySource == LibrarySource.SAF_FOLDER && !isListScrolling,
-                    onClick = { onSelectSource(LibrarySource.SAF_FOLDER) },
-                    onLongClick = { statsDialogSource = LibrarySource.SAF_FOLDER },
-                    modifier = Modifier.weight(1f),
-                )
-                ActionSquareButton(
-                    icon = R.drawable.ic_favorites,
-                    contentDescription = stringResource(R.string.cd_source_favorites),
-                    onClick = { onSelectSource(LibrarySource.FAVORITES) },
-                    highlighted = settings.librarySource == LibrarySource.FAVORITES,
-                    glowActive = settings.librarySource == LibrarySource.FAVORITES,
-                    animateGlow = settings.librarySource == LibrarySource.FAVORITES && !isListScrolling,
-                    customIcon = {
+                    IconButton(
+                        onClick = { showSettingsSheet = true },
+                        modifier = Modifier.size(46.dp),
+                    ) {
                         Icon(
-                            painter = painterResource(
-                                if (settings.librarySource == LibrarySource.FAVORITES)
-                                    R.drawable.ic_heart_filled else R.drawable.ic_heart
-                            ),
-                            contentDescription = null,
-                            tint = if (settings.librarySource == LibrarySource.FAVORITES)
-                                MaterialTheme.colorScheme.onPrimary
-                            else MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.size(20.dp),
+                            painter = painterResource(R.drawable.ic_settings),
+                            contentDescription = stringResource(R.string.cd_settings),
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(24.dp),
                         )
-                    },
-                    modifier = Modifier.weight(1f).height(44.dp),
-                    showDot = false,
-                    onLongClick = {
-                        val favoriteTracks = allLibraryTracks.filter { it.id in settings.favoriteTrackIds.toSet() }
-                        statsDialogSource = LibrarySource.FAVORITES
-                        favoritesStatsOverride = LibraryStatsInfo(
-                            title = favoritesTitle,
-                            isLoaded = true,
-                            trackCount = favoriteTracks.size,
-                            totalDurationMs = favoriteTracks.sumOf { it.durationMs },
-                        )
-                    },
-                )
+                    }
+                }
 
-                Box {
-                    ActionSquareButton(
-                        icon = R.drawable.ic_sort,
-                        contentDescription = stringResource(R.string.cd_sort),
-                        modifier = Modifier.size(44.dp),
-                        onClick = { showSortMenu = !showSortMenu },
-                        highlighted = activeSort.field != SortField.NONE,
-                        glowActive = showSortMenu,
-                        animateGlow = !isListScrolling,
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).graphicsLayer(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ActionToggleButton(
+                        icon = R.drawable.ic_tracks,
+                        contentDescription = stringResource(R.string.cd_source_device),
+                        selected = settings.librarySource == LibrarySource.DEVICE,
+                        onClick = { onSelectSource(LibrarySource.DEVICE) },
+                        onLongClick = { statsDialogSource = LibrarySource.DEVICE },
+                        modifier = Modifier.weight(1f),
                     )
-                    if (showSortMenu) {
-                        val sortGapPx = with(LocalDensity.current) { 52.dp.roundToPx() }
-                        Popup(
-                            alignment = Alignment.TopEnd,
-                            offset = IntOffset(with(LocalDensity.current) { 52.dp.roundToPx() }, sortGapPx),
-                            properties = PopupProperties(
-                                focusable = false,
-                                dismissOnClickOutside = false,
-                                dismissOnBackPress = false,
-                            ),
-                        ) {
-                            Surface(
-                                shape = MenuShape,
-                                color = LocalAppSurfaces.current.surface2,
-                                border = BorderStroke(1.dp, LocalAppSurfaces.current.hairline),
-                                shadowElevation = if (LocalIsDarkTheme.current) 0.dp else 8.dp,
-                                modifier = Modifier.width(248.dp),
-                            ) {
-                                Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                                    if (activeSort.field != SortField.NONE) {
-                                        DropdownMenuItem(
-                                            modifier = Modifier.clip(RoundedCornerShape(10.dp))
-                                                .background(if (LocalIsDarkTheme.current) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)),
-                                            text = { Text(stringResource(R.string.sort_reset)) },
-                                            onClick = {
-                                                when (uiContext) {
-                                                    UiTabContext.ALL_MUSIC -> allMusicSort = SortSpec()
-                                                    UiTabContext.PLAYLISTS_LIST -> playlistListSort = SortSpec()
-                                                    UiTabContext.PLAYLIST_DETAIL -> playlistDetailSort = SortSpec()
-                                                    UiTabContext.FAVORITES -> favoritesSortSpec = SortSpec()
-                                                }
-                                            },
-                                        )
-                                    }
-                                    val fields = if (uiContext == UiTabContext.PLAYLISTS_LIST) {
-                                        listOf(SortField.TITLE, SortField.TRACK_COUNT, SortField.DURATION, SortField.DATE_ADDED)
+                    ActionToggleButton(
+                        icon = R.drawable.ic_playlists,
+                        contentDescription = stringResource(R.string.cd_source_folder),
+                        selected = settings.librarySource == LibrarySource.PLAYLISTS,
+                        onClick = { onSelectSource(LibrarySource.PLAYLISTS) },
+                        onLongClick = { statsDialogSource = LibrarySource.PLAYLISTS },
+                        modifier = Modifier.weight(1f),
+                    )
+                    ActionSquareButton(
+                        icon = R.drawable.ic_favorites,
+                        contentDescription = stringResource(R.string.cd_source_favorites),
+                        onClick = { onSelectSource(LibrarySource.FAVORITES) },
+                        highlighted = settings.librarySource == LibrarySource.FAVORITES,
+                        customIcon = {
+                            Icon(
+                                painter = painterResource(
+                                    if (settings.librarySource == LibrarySource.FAVORITES) {
+                                        R.drawable.ic_heart_filled
                                     } else {
-                                        listOf(SortField.TITLE, SortField.ARTIST, SortField.DURATION, SortField.DATE_ADDED)
-                                    }
-                                    fields.forEach { field ->
-                                        val isSelected = field == activeSort.field
-                                        val activeRowBg = if (isSelected) {
-                                            if (LocalIsDarkTheme.current) Color.White.copy(alpha = 0.08f)
-                                            else Color.Black.copy(alpha = 0.06f)
-                                        } else Color.Transparent
-                                        DropdownMenuItem(
-                                            modifier = Modifier.clip(RoundedCornerShape(10.dp))
-                                                .background(activeRowBg),
-                                            text = { Text(sortFieldLabel(field)) },
-                                            trailingIcon = if (isSelected) {
-                                                {
-                                                    SortDirectionArrow(
-                                                        ascending = activeSort.direction == SortDirection.ASC,
-                                                        color = MaterialTheme.colorScheme.primary,
-                                                        modifier = Modifier.size(18.dp),
-                                                    )
+                                        R.drawable.ic_heart
+                                    },
+                                ),
+                                contentDescription = null,
+                                tint = if (settings.librarySource == LibrarySource.FAVORITES) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else {
+                                    MaterialTheme.colorScheme.onBackground
+                                },
+                                modifier = Modifier.size(20.dp),
+                            )
+                        },
+                        modifier = Modifier.weight(1f).height(44.dp),
+                        showDot = false,
+                        onLongClick = {
+                            val favoriteTracks = allLibraryTracks.filter { it.id in favoriteIdsSet }
+                            statsDialogSource = LibrarySource.FAVORITES
+                            favoritesStatsOverride = LibraryStatsInfo(
+                                title = favoritesTitle,
+                                isLoaded = true,
+                                trackCount = favoriteTracks.size,
+                                totalDurationMs = favoriteTracks.sumOf { it.durationMs },
+                            )
+                        },
+                    )
+
+                    Box {
+                        ActionSquareButton(
+                            icon = R.drawable.ic_sort,
+                            contentDescription = stringResource(R.string.cd_sort),
+                            modifier = Modifier.size(44.dp),
+                            onClick = { showSortMenu = !showSortMenu },
+                            highlighted = activeSort.field != SortField.NONE,
+                        )
+                        if (showSortMenu) {
+                            val density = LocalDensity.current
+                            val sortGapPx = with(density) { 52.dp.roundToPx() }
+                            val sortShiftXPx = with(density) { 52.dp.roundToPx() }
+                            Popup(
+                                alignment = Alignment.TopEnd,
+                                offset = IntOffset(sortShiftXPx, sortGapPx),
+                                onDismissRequest = { showSortMenu = false },
+                                properties = PopupProperties(
+                                    focusable = true,
+                                    dismissOnClickOutside = true,
+                                    dismissOnBackPress = true,
+                                ),
+                            ) {
+                                Surface(
+                                    shape = MenuShape,
+                                    color = LocalAppSurfaces.current.surface2,
+                                    border = BorderStroke(1.dp, LocalAppSurfaces.current.hairline),
+                                    shadowElevation = if (LocalIsDarkTheme.current) 0.dp else 8.dp,
+                                    modifier = Modifier.width(248.dp),
+                                ) {
+                                    Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                                        if (activeSort.field != SortField.NONE) {
+                                            DropdownMenuItem(
+                                                modifier = Modifier.clip(RoundedCornerShape(10.dp))
+                                                    .background(
+                                                        if (LocalIsDarkTheme.current) {
+                                                            Color.White.copy(alpha = 0.08f)
+                                                        } else {
+                                                            Color.Black.copy(alpha = 0.06f)
+                                                        },
+                                                    ),
+                                                text = { Text(stringResource(R.string.sort_reset)) },
+                                                onClick = {
+                                                    when (uiContext) {
+                                                        UiTabContext.ALL_MUSIC -> allMusicSort = SortSpec()
+                                                        UiTabContext.PLAYLISTS_LIST -> playlistListSort = SortSpec()
+                                                        UiTabContext.PLAYLIST_DETAIL -> playlistDetailSort = SortSpec()
+                                                        UiTabContext.FAVORITES -> favoritesSortSpec = SortSpec()
+                                                    }
+                                                },
+                                            )
+                                        }
+                                        val fields = if (uiContext == UiTabContext.PLAYLISTS_LIST) {
+                                            listOf(
+                                                SortField.TITLE,
+                                                SortField.TRACK_COUNT,
+                                                SortField.DURATION,
+                                                SortField.DATE_ADDED,
+                                            )
+                                        } else {
+                                            listOf(
+                                                SortField.TITLE,
+                                                SortField.ARTIST,
+                                                SortField.DURATION,
+                                                SortField.DATE_ADDED,
+                                            )
+                                        }
+                                        fields.forEach { field ->
+                                            val isSelected = field == activeSort.field
+                                            val activeRowBg = if (isSelected) {
+                                                if (LocalIsDarkTheme.current) {
+                                                    Color.White.copy(alpha = 0.08f)
+                                                } else {
+                                                    Color.Black.copy(alpha = 0.06f)
                                                 }
-                                            } else null,
-                                            onClick = {
-                                                val next = activeSort.toggleOrSelect(field)
-                                                when (uiContext) {
-                                                    UiTabContext.ALL_MUSIC -> allMusicSort = next
-                                                    UiTabContext.PLAYLISTS_LIST -> playlistListSort = next
-                                                    UiTabContext.PLAYLIST_DETAIL -> playlistDetailSort = next
-                                                    UiTabContext.FAVORITES -> favoritesSortSpec = next
-                                                }
-                                            },
-                                        )
+                                            } else {
+                                                Color.Transparent
+                                            }
+                                            DropdownMenuItem(
+                                                modifier = Modifier.clip(RoundedCornerShape(10.dp))
+                                                    .background(activeRowBg),
+                                                text = { Text(sortFieldLabel(field)) },
+                                                trailingIcon = if (isSelected) {
+                                                    {
+                                                        SortDirectionArrow(
+                                                            ascending = activeSort.direction == SortDirection.ASC,
+                                                            color = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.size(18.dp),
+                                                        )
+                                                    }
+                                                } else {
+                                                    null
+                                                },
+                                                onClick = {
+                                                    val next = activeSort.toggleOrSelect(field)
+                                                    when (uiContext) {
+                                                        UiTabContext.ALL_MUSIC -> allMusicSort = next
+                                                        UiTabContext.PLAYLISTS_LIST -> playlistListSort = next
+                                                        UiTabContext.PLAYLIST_DETAIL -> playlistDetailSort = next
+                                                        UiTabContext.FAVORITES -> favoritesSortSpec = next
+                                                    }
+                                                },
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }
-                BackHandler(enabled = showSortMenu) { showSortMenu = false }
 
-                ContextActionSquareButton(
-                    uiContext = uiContext,
-                    contentDescription = when (uiContext) {
-                        UiTabContext.ALL_MUSIC -> stringResource(R.string.cd_add_audio_file)
-                        UiTabContext.PLAYLISTS_LIST -> stringResource(R.string.cd_add_playlist)
-                        UiTabContext.PLAYLIST_DETAIL -> stringResource(R.string.cd_add_track_to_playlist)
-                        UiTabContext.FAVORITES -> stringResource(R.string.cd_add_favorite_tracks)
-                    },
-                    enabled = !isScanning && !isImporting,
-                    onClick = {
-                        when (uiContext) {
-                            UiTabContext.ALL_MUSIC -> onAddManualAudio()
-                            UiTabContext.PLAYLISTS_LIST -> showInlinePlaylistCreate = true
-                            UiTabContext.PLAYLIST_DETAIL -> playlistPickerRequestId = selectedPlaylistId
-                            UiTabContext.FAVORITES -> showFavoritesPicker = true
-                        }
-                    },
-                )
-            }
-
-            // Show compact indicator only while scanning/importing or displaying notices/errors
-            if (isScanning || isImporting) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(14.dp),
-                        strokeWidth = 1.6.dp,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(
-                            if (isImporting) R.string.importing else R.string.scanning,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ContextActionSquareButton(
+                        uiContext = uiContext,
+                        contentDescription = when (uiContext) {
+                            UiTabContext.ALL_MUSIC -> stringResource(R.string.cd_add_audio_file)
+                            UiTabContext.PLAYLISTS_LIST -> stringResource(R.string.cd_add_playlist)
+                            UiTabContext.PLAYLIST_DETAIL -> stringResource(R.string.cd_add_track_to_playlist)
+                            UiTabContext.FAVORITES -> stringResource(R.string.cd_add_favorite_tracks)
+                        },
+                        enabled = !isScanning && !isImporting,
+                        onClick = {
+                            when (uiContext) {
+                                UiTabContext.ALL_MUSIC -> onAddManualAudio()
+                                UiTabContext.PLAYLISTS_LIST -> showInlinePlaylistCreate = true
+                                UiTabContext.PLAYLIST_DETAIL -> playlistPickerRequestId = selectedPlaylistId
+                                UiTabContext.FAVORITES -> showFavoritesPicker = true
+                            }
+                        },
                     )
                 }
-            }
-            if (noticeMessage != null) {
-                Spacer(modifier = Modifier.height(8.dp))
-                CompactBanner(text = noticeMessage, isError = false, onDismiss = onDismissNotice)
-            }
-            if (playback.errorMessage != null) {
-                Spacer(modifier = Modifier.height(8.dp))
-                CompactBanner(
-                    text = playback.errorMessage,
-                    isError = true,
-                    onDismiss = onDismissPlaybackError,
-                )
-            }
-            if (settings.librarySource == LibrarySource.SAF_FOLDER && safScanResult is SafScanResult.Success) {
-                val warn = when (safScanResult.accessMode) {
-                    FolderAccessMode.PERSISTENT_READ_ONLY -> stringResource(R.string.folder_access_ro)
-                    FolderAccessMode.TEMPORARY_SESSION_ONLY -> stringResource(R.string.folder_access_temp)
-                    FolderAccessMode.PERSISTENT_READ_WRITE -> null
-                }
-                if (warn != null) {
+
+                if (isScanning || isImporting) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    CompactBanner(text = warn, isError = false, onDismiss = null)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 1.6.dp,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(
+                                if (isImporting) R.string.importing else R.string.scanning,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (noticeMessage != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    CompactBanner(
+                        text = noticeMessage,
+                        isError = false,
+                        onDismiss = onDismissNotice,
+                    )
+                }
+                if (playback.errorMessage != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    CompactBanner(
+                        text = playback.errorMessage,
+                        isError = true,
+                        onDismiss = onDismissPlaybackError,
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                val hasMiniPlayer = playback.currentTrackId != null
+                val listBottomPadding = if (hasMiniPlayer) 188.dp else 14.dp
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    when {
+                        !settings.isLoaded -> CenterLoading()
+
+                        settings.librarySource == LibrarySource.DEVICE && !hasAudioPermission -> {
+                            EmptyActionCard(
+                                title = stringResource(R.string.grant_audio_title),
+                                body = stringResource(R.string.grant_audio_body),
+                                primaryLabel = stringResource(R.string.grant_audio_button),
+                                onPrimaryClick = onRequestAudioPermission,
+                            )
+                        }
+
+                        settings.librarySource == LibrarySource.PLAYLISTS -> {
+                            PlaylistsTabContent(
+                                playlists = playlists,
+                                selectedPlaylistId = selectedPlaylistId,
+                                allLibraryTracks = allLibraryTracks,
+                                trackOverrides = trackOverrides,
+                                activeTrackId = playback.currentTrackId,
+                                isPlaying = playback.isPlaying,
+                                hasMiniPlayer = hasMiniPlayer,
+                                bottomContentPadding = PaddingValues(top = 6.dp, bottom = listBottomPadding),
+                                searchQuery = searchQuery,
+                                showCreateRequest = showInlinePlaylistCreate,
+                                pickerRequestId = playlistPickerRequestId,
+                                listSort = playlistListSort,
+                                detailSort = playlistDetailSort,
+                                favoriteTrackIds = favoriteIdsSet,
+                                onCreateRequestHandled = { showInlinePlaylistCreate = false },
+                                onPickerRequestHandled = { playlistPickerRequestId = null },
+                                onSelectPlaylist = onSelectPlaylist,
+                                onCreatePlaylist = onCreatePlaylist,
+                                onRenamePlaylist = onRenamePlaylist,
+                                onDeletePlaylist = onDeletePlaylist,
+                                onSavePlaylistItems = onSavePlaylistItems,
+                                onRemoveTrackFromPlaylist = onRemoveTrackFromPlaylist,
+                                onPlayFromPlaylist = onPlayFromPlaylist,
+                                onToggleFavorite = onToggleFavorite,
+                                onExportPlaylist = onExportPlaylist,
+                            )
+                        }
+
+                        settings.librarySource == LibrarySource.FAVORITES && tracks.isEmpty() -> {
+                            EmptyStateCard(
+                                title = stringResource(R.string.favorites_empty_title),
+                                body = stringResource(R.string.favorites_empty_hint),
+                                iconRes = R.drawable.ic_heart,
+                            )
+                        }
+
+                        tracks.isEmpty() && isScanning -> CenterLoading()
+
+                        tracks.isEmpty() -> {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = stringResource(
+                                        if (searchQuery.isNotBlank()) R.string.empty_search else R.string.empty_tracks,
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+
+                        else -> {
+                            val onDetailsCallback = remember { { t: AudioTrack -> trackForDetails = t } }
+                            val onAddToPlaylistCallback = remember { { t: AudioTrack -> trackForPlaylist = t } }
+                            val onPlayCallback = remember(sortedTracks, onPlayTrack) {
+                                { t: AudioTrack -> onPlayTrack(sortedTracks, t) }
+                            }
+                            val trackNotePainter = painterResource(R.drawable.ic_tracks)
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                                contentPadding = PaddingValues(top = 6.dp, bottom = listBottomPadding),
+                            ) {
+                                items(
+                                    items = sortedTracks,
+                                    key = { it.id },
+                                    contentType = { "track" },
+                                ) { track ->
+                                    TrackRow(
+                                        track = track,
+                                        unknownArtist = unknownArtist,
+                                        isActive = track.id == playback.currentTrackId,
+                                        isPlaying = playback.isPlaying,
+                                        isUnavailable = track.id in playback.unavailableTrackIds,
+                                        mutedColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        coverVersion = trackOverrides[track.id]?.coverVersion ?: 0L,
+                                        trackNotePainter = trackNotePainter,
+                                        onPlay = onPlayCallback,
+                                        onShowDetails = onDetailsCallback,
+                                        onRemove = onRemoveFromList,
+                                        onAddToPlaylist = onAddToPlaylistCallback,
+                                        isFavorite = track.id in favoriteIdsSet,
+                                        onToggleFavorite = onToggleFavorite,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (hasMiniPlayer) {
+                        val bg = MaterialTheme.colorScheme.background
+                        val fadeBrush = remember(bg) {
+                            Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0.00f to Color.Transparent,
+                                    0.28f to bg.copy(alpha = 0.55f),
+                                    0.46f to bg.copy(alpha = 0.94f),
+                                    0.56f to bg,
+                                    1.0f to bg,
+                                ),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(188.dp)
+                                .background(fadeBrush),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(horizontal = 16.dp)
+                                .padding(bottom = 10.dp),
+                        ) {
+                            MiniPlayerBar(
+                                playback = playback,
+                                currentTrack = currentTrack,
+                                coverVersion = playback.currentTrackId
+                                    ?.let { trackOverrides[it]?.coverVersion }
+                                    ?: 0L,
+                                positionMsFlow = positionMsFlow,
+                                onOpenPlayer = { showPlayerSheet = true },
+                                onTogglePlayPause = onTogglePlayPause,
+                                onSkipNext = onSkipNext,
+                                onSkipPrevious = onSkipPrevious,
+                                onCycleMode = onCyclePlaybackMode,
+                                onSeekTo = onSeekTo,
+                                isFavorite = currentIsFavorite,
+                                onToggleFavorite = onToggleFavorite,
+                            )
+                        }
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            FullScreenPlayerOverlay(
+                visible = showPlayerSheet,
+                playback = playback,
+                currentTrack = currentTrack,
+                trackOverrides = trackOverrides,
+                positionMsFlow = positionMsFlow,
+                lyricsRefreshTrigger = lyricsRefreshTrigger,
+                dynamicCoverAccent = settings.dynamicCoverAccent,
+                onClose = { showPlayerSheet = false },
+                onTogglePlayPause = onTogglePlayPause,
+                onSkipNext = onSkipNext,
+                onSkipPrevious = onSkipPrevious,
+                onSeekTo = onSeekTo,
+                onCycleMode = onCyclePlaybackMode,
+                onCyclePlaybackSpeed = onCyclePlaybackSpeed,
+                onSetSleepTimer = onSetSleepTimer,
+                onSetEqEnabled = onSetEqEnabled,
+                onSetEqApplyToAll = onSetEqApplyToAll,
+                onSetEqBandLevel = onSetEqBandLevel,
+                onApplyEqLevels = onApplyEqLevels,
+                onResetEq = onResetEq,
+                onToggleFavorite = onToggleFavorite,
+                isFavorite = currentIsFavorite,
+                onPickTrackCover = onPickTrackCover,
+                onResetTrackCover = onResetTrackCover,
+                onSaveTrackMetadata = onSaveTrackMetadata,
+                onResetTrackOverrides = onResetTrackOverrides,
+                onAttachLyrics = onAttachLyrics,
+                onRemoveLyrics = onRemoveLyrics,
+                onLyricsLoadError = onLyricsLoadError,
+            )
+        }
 
-            // Track list
-            val hasMiniPlayer = playback.currentTrackId != null
-            val listBottomPadding = if (hasMiniPlayer) 188.dp else 14.dp
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                when {
-                    !settings.isLoaded -> CenterLoading()
-
-                    settings.librarySource == LibrarySource.DEVICE && !hasAudioPermission -> {
-                        EmptyActionCard(
-                            title = stringResource(R.string.grant_audio_title),
-                            body = stringResource(R.string.grant_audio_body),
-                            primaryLabel = stringResource(R.string.grant_audio_button),
-                            onPrimaryClick = onRequestAudioPermission,
-                            secondaryLabel = stringResource(R.string.select_folder),
-                            onSecondaryClick = onPickSafFolder,
+        statsDialogSource?.let { source ->
+            val stats = when (source) {
+                LibrarySource.DEVICE -> deviceStats
+                LibrarySource.PLAYLISTS -> playlistsStats
+                LibrarySource.FAVORITES -> favoritesStatsOverride ?: LibraryStatsInfo(
+                    favoritesTitle,
+                    true,
+                    favoriteIdsSet.size,
+                    allLibraryTracks.filter { it.id in favoriteIdsSet }.sumOf { it.durationMs },
+                )
+            }
+            AlertDialog(
+                onDismissRequest = { statsDialogSource = null },
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                title = { Text(text = stats.title) },
+                text = {
+                    if (!stats.isLoaded) {
+                        Text(
+                            text = stringResource(R.string.stats_not_loaded),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    }
-
-                    settings.librarySource == LibrarySource.SAF_FOLDER -> {
-                        PlaylistsTabContent(
-                            playlists = playlists,
-                            selectedPlaylistId = selectedPlaylistId,
-                            allLibraryTracks = allLibraryTracks,
-                            trackOverrides = trackOverrides,
-                            activeTrackId = playback.currentTrackId,
-                            isPlaying = playback.isPlaying,
-                            hasMiniPlayer = hasMiniPlayer,
-                            bottomContentPadding = PaddingValues(top = 6.dp, bottom = listBottomPadding),
-                            searchQuery = searchQuery,
-                            showCreateRequest = showInlinePlaylistCreate,
-                            pickerRequestId = playlistPickerRequestId,
-                            listSort = playlistListSort,
-                            detailSort = playlistDetailSort,
-                            favoriteTrackIds = settings.favoriteTrackIds.toSet(),
-                            onCreateRequestHandled = { showInlinePlaylistCreate = false },
-                            onPickerRequestHandled = { playlistPickerRequestId = null },
-                            onSelectPlaylist = onSelectPlaylist,
-                            onCreatePlaylist = onCreatePlaylist,
-                            onRenamePlaylist = onRenamePlaylist,
-                            onDeletePlaylist = onDeletePlaylist,
-                            onSavePlaylistItems = onSavePlaylistItems,
-                            onRemoveTrackFromPlaylist = onRemoveTrackFromPlaylist,
-                            onPlayFromPlaylist = onPlayFromPlaylist,
-                            onToggleFavorite = onToggleFavorite,
-                            onExportPlaylist = onExportPlaylist,
-                        )
-                    }
-
-                    settings.librarySource == LibrarySource.FAVORITES && tracks.isEmpty() -> {
-                        EmptyStateCard(
-                            title = stringResource(R.string.favorites_empty_title),
-                            body = stringResource(R.string.favorites_empty_hint),
-                            iconRes = R.drawable.ic_heart,
-                        )
-                    }
-
-                    tracks.isEmpty() && isScanning -> CenterLoading()
-
-                    tracks.isEmpty() -> {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = stringResource(
-                                    if (searchQuery.isNotBlank()) R.string.empty_search else R.string.empty_tracks,
-                                ),
+                                text = "${stringResource(R.string.stats_tracks_label)}: ${stats.trackCount}",
                                 style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "${stringResource(R.string.stats_duration_label)}: ${formatTotalDuration(stats.totalDurationMs)}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { statsDialogSource = null }) {
+                        Text(text = stringResource(R.string.dialog_close))
+                    }
+                },
+            )
+        }
+
+        if (showSettingsSheet) {
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ModalBottomSheet(
+                onDismissRequest = { showSettingsSheet = false },
+                sheetState = sheetState,
+                dragHandle = { MinimalSheetHandle() },
+                containerColor = LocalAppSurfaces.current.surface2,
+                contentColor = MaterialTheme.colorScheme.onBackground,
+            ) {
+                SettingsSheetContent(
+                    settings = settings,
+                    hasActiveTrack = playback.currentTrackId != null,
+                    onSetSleepTimer = onSetSleepTimer,
+                    onExportBackup = onExportBackup,
+                    onImportBackup = onImportBackup,
+                    onRefresh = {
+                        showSettingsSheet = false
+                        onRefresh()
+                    },
+                    onToggleIncludeNonMusic = onToggleIncludeNonMusic,
+                    onToggleDynamicCoverAccent = onToggleDynamicCoverAccent,
+                    onSelectThemeMode = onSelectThemeMode,
+                    onSelectAccentColor = onSelectAccentColor,
+                    onImportPlaylist = onImportPlaylist,
+                )
+            }
+        }
+
+        if (showFavoritesPicker) {
+            val availableForFavorites = remember(allLibraryTracks, favoriteIdsSet) {
+                allLibraryTracks.filter { it.id !in favoriteIdsSet }
+            }
+            FavoritesPickerSheet(
+                availableTracks = availableForFavorites,
+                trackOverrides = trackOverrides,
+                onDismiss = { showFavoritesPicker = false },
+                onAdd = { selectedIds ->
+                    onAddFavorites(selectedIds)
+                    showFavoritesPicker = false
+                },
+            )
+        }
+
+        trackForDetails?.let { track ->
+            val context = LocalContext.current
+            val sizeText = track.sizeBytes?.let { Formatter.formatShortFileSize(context, it) } ?: "—"
+            AlertDialog(
+                onDismissRequest = { trackForDetails = null },
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                title = { Text(text = stringResource(R.string.details_title)) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(text = track.title, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "${track.artist}${if (track.album.isNotBlank()) " • ${track.album}" else ""}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = "Файл: ${track.displayName}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (track.relativeFolder.isNotBlank()) {
+                            Text(
+                                text = "Папка: ${track.relativeFolder}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            text = "Размер: $sizeText • ${formatDuration(track.durationMs)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (!track.mimeType.isNullOrBlank()) {
+                            Text(
+                                text = "Тип: ${track.mimeType}",
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
-
-                    else -> {
-                        val onDetailsCallback = remember { { t: AudioTrack -> trackForDetails = t } }
-                        val trackNotePainter = painterResource(R.drawable.ic_tracks)
-                        LazyColumn(
-                            state = activeListState,
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
-                            contentPadding = PaddingValues(top = 6.dp, bottom = listBottomPadding),
-                        ) {
-                            items(
-                                items = sortedTracks,
-                                key = { it.id },
-                                contentType = { "track" },
-                            ) { track ->
-                                TrackRow(
-                                    track = track,
-                                    isActive = track.id == playback.currentTrackId,
-                                    isPlaying = playback.isPlaying,
-                                    isUnavailable = track.id in playback.unavailableTrackIds,
-                                    mutedColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    coverVersion = trackOverrides[track.id]?.coverVersion ?: 0L,
-                                    trackNotePainter = trackNotePainter,
-                                    onPlay = { track -> onPlayTrack(sortedTracks, track) },
-                                    onShowDetails = onDetailsCallback,
-                                    onRemove = onRemoveFromList,
-                                    onAddToPlaylist = { trackForPlaylist = it },
-                                    isFavorite = track.id in settings.favoriteTrackIds,
-                                    onToggleFavorite = onToggleFavorite,
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (hasMiniPlayer) {
-                    val bg = MaterialTheme.colorScheme.background
-                    val fadeBrush = remember(bg) {
-                        Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0.00f to Color.Transparent,
-                                0.28f to bg.copy(alpha = 0.55f),
-                                0.46f to bg.copy(alpha = 0.94f),
-                                0.56f to bg,
-                                1.0f to bg,
-                            ),
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .height(188.dp)
-                            .background(fadeBrush),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(horizontal = 16.dp)
-                            .padding(bottom = 10.dp),
-                    ) {
-                        MiniPlayerBar(
-                            playback = playback,
-                            currentTrack = allLibraryTracks.firstOrNull { it.id == playback.currentTrackId },
-                            coverVersion = playback.currentTrackId
-                                ?.let { trackOverrides[it]?.coverVersion }
-                                ?: 0L,
-                            positionMsFlow = positionMsFlow,
-                            onOpenPlayer = { showPlayerSheet = true },
-                            onTogglePlayPause = onTogglePlayPause,
-                            onSkipNext = onSkipNext,
-                            onSkipPrevious = onSkipPrevious,
-                            onCycleMode = onCyclePlaybackMode,
-                            onSeekTo = onSeekTo,
-                            isFavorite = playback.currentTrackId in settings.favoriteTrackIds,
-                            onToggleFavorite = onToggleFavorite,
-                        )
-                    }
-                }
-            }
-        }
-        FullScreenPlayerOverlay(
-            visible = showPlayerSheet,
-            playback = playback,
-            currentTrack = allLibraryTracks.firstOrNull { it.id == playback.currentTrackId },
-            trackOverrides = trackOverrides,
-            positionMsFlow = positionMsFlow,
-            lyricsRefreshTrigger = lyricsRefreshTrigger,
-            dynamicCoverAccent = settings.dynamicCoverAccent,
-            onClose = { showPlayerSheet = false },
-            onTogglePlayPause = onTogglePlayPause,
-            onSkipNext = onSkipNext,
-            onSkipPrevious = onSkipPrevious,
-            onSeekTo = onSeekTo,
-            onCycleMode = onCyclePlaybackMode,
-            onCyclePlaybackSpeed = onCyclePlaybackSpeed,
-            onSetSleepTimer = onSetSleepTimer,
-            onSetEqEnabled = onSetEqEnabled,
-            onSetEqApplyToAll = onSetEqApplyToAll,
-            onSetEqBandLevel = onSetEqBandLevel,
-            onApplyEqLevels = onApplyEqLevels,
-            onResetEq = onResetEq,
-            onToggleFavorite = onToggleFavorite,
-            isFavorite = playback.currentTrackId in settings.favoriteTrackIds,
-            onPickTrackCover = onPickTrackCover,
-            onResetTrackCover = onResetTrackCover,
-            onSaveTrackMetadata = onSaveTrackMetadata,
-            onResetTrackOverrides = onResetTrackOverrides,
-            onAttachLyrics = onAttachLyrics,
-            onRemoveLyrics = onRemoveLyrics,
-            onLyricsLoadError = onLyricsLoadError,
-        )
-    }
-
-    // Long-press library stats dialog
-    statsDialogSource?.let { source ->
-        val stats = when (source) {
-            LibrarySource.DEVICE -> deviceStats
-            LibrarySource.SAF_FOLDER -> safStats
-            LibrarySource.FAVORITES -> favoritesStatsOverride ?: LibraryStatsInfo(
-                favoritesTitle,
-                true,
-                settings.favoriteTrackIds.size,
-                allLibraryTracks.filter { it.id in settings.favoriteTrackIds }.sumOf { it.durationMs },
-            )
-        }
-        AlertDialog(
-            onDismissRequest = { statsDialogSource = null },
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            title = { Text(text = stats.title) },
-            text = {
-                if (!stats.isLoaded) {
-                    Text(
-                        text = stringResource(R.string.stats_not_loaded),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = "${stringResource(R.string.stats_tracks_label)}: ${stats.trackCount}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = "${stringResource(R.string.stats_duration_label)}: ${formatTotalDuration(stats.totalDurationMs)}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { statsDialogSource = null }) {
-                    Text(text = stringResource(R.string.dialog_close))
-                }
-            },
-        )
-    }
-
-    if (showSettingsSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { showSettingsSheet = false },
-            sheetState = sheetState,
-            dragHandle = { MinimalSheetHandle() },
-            containerColor = LocalAppSurfaces.current.surface2,
-            contentColor = MaterialTheme.colorScheme.onBackground,
-        ) {
-            SettingsSheetContent(
-                settings = settings,
-                hasActiveTrack = playback.currentTrackId != null,
-                onSetSleepTimer = onSetSleepTimer,
-                onExportBackup = onExportBackup,
-                onImportBackup = onImportBackup,
-                onRefresh = {
-                    showSettingsSheet = false
-                    onRefresh()
                 },
-                onToggleIncludeNonMusic = onToggleIncludeNonMusic,
-                onToggleDynamicCoverAccent = onToggleDynamicCoverAccent,
-                onSelectThemeMode = onSelectThemeMode,
-                onSelectAccentColor = onSelectAccentColor,
-                onImportPlaylist = onImportPlaylist,
+                confirmButton = {
+                    TextButton(onClick = { trackForDetails = null }) {
+                        Text(text = stringResource(R.string.dialog_close))
+                    }
+                },
+            )
+        }
+
+        trackForPlaylist?.let { track ->
+            AddTrackToPlaylistDialog(
+                track = track,
+                playlists = playlists,
+                onDismiss = { trackForPlaylist = null },
+                onSelectPlaylist = { playlist ->
+                    trackForPlaylist = null
+                    onAddTrackToPlaylist(track, playlist)
+                },
+                onCreateAndAdd = { name ->
+                    trackForPlaylist = null
+                    onCreatePlaylistAndAddTrack(name, track)
+                },
             )
         }
     }
-
-    if (showFavoritesPicker) {
-        val favoriteIds = remember(settings.favoriteTrackIds) { settings.favoriteTrackIds.toSet() }
-        val availableForFavorites = remember(allLibraryTracks, favoriteIds) {
-            allLibraryTracks.filter { it.id !in favoriteIds }
-        }
-        FavoritesPickerSheet(
-            availableTracks = availableForFavorites,
-            trackOverrides = trackOverrides,
-            onDismiss = { showFavoritesPicker = false },
-            onAdd = { selectedIds ->
-                onAddFavorites(selectedIds)
-                showFavoritesPicker = false
-            },
-        )
-    }
-
-    trackForDetails?.let { track ->
-        val context = LocalContext.current
-        val sizeText = track.sizeBytes?.let { Formatter.formatShortFileSize(context, it) } ?: "—"
-        AlertDialog(
-            onDismissRequest = { trackForDetails = null },
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            title = { Text(text = stringResource(R.string.details_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(text = track.title, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = "${track.artist}${if (track.album.isNotBlank()) " • ${track.album}" else ""}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = "Файл: ${track.displayName}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (track.relativeFolder.isNotBlank()) {
-                        Text(
-                            text = "Папка: ${track.relativeFolder}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Text(
-                        text = "Размер: $sizeText • ${formatDuration(track.durationMs)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (!track.mimeType.isNullOrBlank()) {
-                        Text(
-                            text = "Тип: ${track.mimeType}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { trackForDetails = null }) {
-                    Text(text = stringResource(R.string.dialog_close))
-                }
-            },
-        )
-    }
-
-    trackForPlaylist?.let { track ->
-        AddTrackToPlaylistDialog(
-            track = track,
-            playlists = playlists,
-            onDismiss = { trackForPlaylist = null },
-            onSelectPlaylist = { playlist ->
-                trackForPlaylist = null
-                onAddTrackToPlaylist(track, playlist)
-            },
-            onCreateAndAdd = { name ->
-                trackForPlaylist = null
-                onCreatePlaylistAndAddTrack(name, track)
-            },
-        )
-    }
-}
 }
 
 @Composable
@@ -999,7 +1004,7 @@ private fun FavoritesPickerSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         dragHandle = { MinimalSheetHandle() },
-        containerColor = if (LocalIsDarkTheme.current) Color(0xFF0E0E0E) else Color(0xFFF6F6F6),
+        containerColor = LocalAppSurfaces.current.surface2,
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
         Column(
@@ -1208,7 +1213,6 @@ private fun ActionToggleButton(
     icon: Int,
     contentDescription: String,
     selected: Boolean,
-    animateGlow: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1216,11 +1220,7 @@ private fun ActionToggleButton(
     val surfaces = LocalAppSurfaces.current
     val haptic = LocalHapticFeedback.current
     val longPressLabel = stringResource(R.string.cd_source_hint_stats)
-    val bgColor = if (selected) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        surfaces.surface1
-    }
+    val bgColor = if (selected) MaterialTheme.colorScheme.primary else surfaces.surface1
 
     Box(
         modifier = modifier
@@ -1251,71 +1251,17 @@ private fun ActionToggleButton(
 }
 
 @Composable
-private fun Modifier.shimmerGlowBorder(
-    cornerRadius: Dp,
-    glowColor: Color,
-    strokeWidth: Dp,
-): Modifier {
-    val transition = rememberInfiniteTransition(label = "glow")
-    val phase = transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "glowPhase",
-    )
-    return drawWithCache {
-        val strokePx = strokeWidth.toPx()
-        val half = strokePx / 2f
-        val rectSize = Size(size.width - strokePx, size.height - strokePx)
-        val r = CornerRadius(cornerRadius.toPx(), cornerRadius.toPx())
-        val base = glowColor.copy(alpha = 0.28f)
-        val spotW = size.width * 0.45f
-        val travel = size.width + spotW
-        val borderStroke = Stroke(width = strokePx)
-        val haloStroke = Stroke(width = strokePx * 2.5f)
-        val mainBrush = Brush.horizontalGradient(
-            colors = listOf(Color.Transparent, glowColor.copy(alpha = 0.92f), Color.Transparent),
-            startX = 0f,
-            endX = spotW,
-        )
-        val haloBrush = Brush.horizontalGradient(
-            colors = listOf(Color.Transparent, glowColor.copy(alpha = 0.14f), Color.Transparent),
-            startX = 0f,
-            endX = spotW,
-        )
-        onDrawWithContent {
-            drawContent()
-            drawRoundRect(base, Offset(half, half), rectSize, r, style = borderStroke)
-            val shiftX = -spotW + phase.value * travel
-            translate(left = shiftX) {
-                val alignedTopLeft = Offset(-shiftX + half, half)
-                drawRoundRect(haloBrush, alignedTopLeft, rectSize, r, style = haloStroke)
-                drawRoundRect(mainBrush, alignedTopLeft, rectSize, r, style = borderStroke)
-            }
-        }
-    }
-}
-
-@Composable
 private fun ActionSquareButton(
     icon: Int,
     contentDescription: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     highlighted: Boolean = false,
-    glowActive: Boolean = false,
-    animateGlow: Boolean = true,
     customIcon: (@Composable () -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     showDot: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val borderModifier = when {
-        else -> Modifier
-    }
     Box(
         modifier = modifier
             .background(
@@ -1323,7 +1269,6 @@ private fun ActionSquareButton(
                 else LocalAppSurfaces.current.surface1,
                 ActionButtonShape,
             )
-            .then(borderModifier)
             .clip(ActionButtonShape)
             .combinedClickable(
                 enabled = enabled,
@@ -1338,9 +1283,11 @@ private fun ActionSquareButton(
             Icon(
                 painter = painterResource(icon),
                 contentDescription = contentDescription,
-                tint = if (highlighted) MaterialTheme.colorScheme.onPrimary
-                    else if (enabled) MaterialTheme.colorScheme.onBackground
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = when {
+                    highlighted -> MaterialTheme.colorScheme.onPrimary
+                    enabled -> MaterialTheme.colorScheme.onBackground
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
                 modifier = Modifier.size(21.dp),
             )
         }
@@ -1386,6 +1333,7 @@ private fun ContextActionSquareButton(
 @Composable
 private fun TrackRow(
     track: AudioTrack,
+    unknownArtist: String,
     isActive: Boolean,
     isPlaying: Boolean,
     isUnavailable: Boolean,
@@ -1433,23 +1381,19 @@ private fun TrackRow(
                 style = MaterialTheme.typography.bodyLarge.copy(
                     fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
                 ),
-                color = if (isUnavailable) {
-                    MaterialTheme.colorScheme.error
-                } else if (isActive) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onBackground
+                color = when {
+                    isUnavailable -> MaterialTheme.colorScheme.error
+                    isActive -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onBackground
                 },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = if (isUnavailable) {
-                    stringResource(R.string.unavailable_tag)
-                } else if (track.artist == stringResource(R.string.unknown_artist)) {
-                    ""
-                } else {
-                    track.artist
+                text = when {
+                    isUnavailable -> stringResource(R.string.unavailable_tag)
+                    track.artist == unknownArtist -> ""
+                    else -> track.artist
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = if (isUnavailable) {
@@ -1670,7 +1614,7 @@ private fun MiniPlayerBar(
                     shape = unifiedShape,
                     ambientColor = Color.Black.copy(alpha = 0.08f),
                     spotColor = Color.Black.copy(alpha = 0.10f),
-                )
+                ),
             )
             .graphicsLayer { translationX = animatedShiftX }
             .pointerInput(onSkipNext, onSkipPrevious, onOpenPlayer) {
@@ -1767,11 +1711,11 @@ private fun MiniPlayerBar(
                     ) {
                         Icon(
                             painter = painterResource(
-                                if (isFavorite) R.drawable.ic_heart_filled else R.drawable.ic_heart
+                                if (isFavorite) R.drawable.ic_heart_filled else R.drawable.ic_heart,
                             ),
                             contentDescription = null,
                             tint = if (isFavorite) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onBackground,
+                            else MaterialTheme.colorScheme.onBackground,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -2054,13 +1998,53 @@ private fun ChevronDownGlyph(color: Color, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun LyricsLinesGlyph(color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val stroke = 1.8f * density
-        val left = size.width * 0.16f
-        drawLine(color, Offset(left, size.height * 0.28f), Offset(size.width * 0.84f, size.height * 0.28f), stroke, StrokeCap.Round)
-        drawLine(color, Offset(left, size.height * 0.50f), Offset(size.width * 0.70f, size.height * 0.50f), stroke, StrokeCap.Round)
-        drawLine(color, Offset(left, size.height * 0.72f), Offset(size.width * 0.56f, size.height * 0.72f), stroke, StrokeCap.Round)
+private fun SyncedLyricsView(
+    lyricLines: List<LyricLine>,
+    isSyncedLyrics: Boolean,
+    positionMsFlow: StateFlow<Long>,
+    lyricsListState: LazyListState,
+    onToggleLyrics: () -> Unit,
+    onSeekTo: (Long) -> Unit,
+) {
+    val positionMs by positionMsFlow.collectAsStateWithLifecycle()
+    val activeLyricLine = LyricsLoader.activeLineIndex(lyricLines, positionMs)
+
+    LaunchedEffect(activeLyricLine, lyricLines) {
+        if (activeLyricLine >= 0) {
+            val viewportHeight = lyricsListState.layoutInfo.viewportSize.height
+            val offset = if (viewportHeight > 0) -(viewportHeight / 3) else 0
+            lyricsListState.animateScrollToItem(activeLyricLine, offset)
+        }
+    }
+
+    LazyColumn(
+        state = lyricsListState,
+        modifier = Modifier
+            .fillMaxSize()
+            .clickable(onClick = onToggleLyrics),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        itemsIndexed(
+            items = lyricLines,
+            key = { index, line -> "$index-${line.timeMs}" },
+        ) { index, line ->
+            Text(
+                text = line.text,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (!isSyncedLyrics || index == activeLyricLine) {
+                    MaterialTheme.colorScheme.onBackground
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                },
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        line.timeMs?.let(onSeekTo)
+                    }
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
+            )
+        }
     }
 }
 
@@ -2116,7 +2100,6 @@ private fun FullScreenPlayerOverlay(
         val playbackSpeed by PlaybackRuntime.playbackSpeed.collectAsStateWithLifecycle()
         val sleepTimer by PlaybackRuntime.sleepTimer.collectAsStateWithLifecycle()
         val equalizerState by PlaybackRuntime.equalizerState.collectAsStateWithLifecycle()
-        val positionMs by positionMsFlow.collectAsStateWithLifecycle()
         var showLyrics by remember(trackId) { mutableStateOf(false) }
         var lyricLines by remember(trackId, lyricsRefreshTrigger) {
             mutableStateOf<List<LyricLine>>(emptyList())
@@ -2128,6 +2111,7 @@ private fun FullScreenPlayerOverlay(
         var showEditTrackSheet by remember(trackId) { mutableStateOf(false) }
         var showPlayerMenu by remember(trackId) { mutableStateOf(false) }
         val lyricsListState = rememberLazyListState()
+
         LaunchedEffect(trackId, lyricsRefreshTrigger) {
             lyricLines = trackId?.let { LyricsLoader.loadForTrack(context, it) }.orEmpty()
         }
@@ -2142,13 +2126,7 @@ private fun FullScreenPlayerOverlay(
                 null
             }
         }
-        val activeLyricLine = LyricsLoader.activeLineIndex(lyricLines, positionMs)
         val isSyncedLyrics = remember(lyricLines) { lyricLines.any { it.timeMs != null } }
-        LaunchedEffect(showLyrics, activeLyricLine, lyricLines) {
-            if (showLyrics && activeLyricLine >= 0) {
-                lyricsListState.animateScrollToItem(activeLyricLine)
-            }
-        }
         val isDark = LocalIsDarkTheme.current
         val accentColor = remember(fullBitmap, dynamicCoverAccent, isDark) {
             if (dynamicCoverAccent) {
@@ -2217,7 +2195,7 @@ private fun FullScreenPlayerOverlay(
                             .clip(CircleShape)
                             .background(
                                 if (isDark) Color.White.copy(alpha = 0.08f)
-                                else Color.Black.copy(alpha = 0.05f)
+                                else Color.Black.copy(alpha = 0.05f),
                             )
                             .clickable(onClick = onClose)
                             .semantics { contentDescription = closeDescription },
@@ -2232,7 +2210,7 @@ private fun FullScreenPlayerOverlay(
                                 .clip(CircleShape)
                                 .background(
                                     if (isDark) Color.White.copy(alpha = 0.08f)
-                                    else Color.Black.copy(alpha = 0.05f)
+                                    else Color.Black.copy(alpha = 0.05f),
                                 )
                                 .clickable { showPlayerMenu = !showPlayerMenu }
                                 .semantics { contentDescription = trackMenuDescription },
@@ -2344,7 +2322,7 @@ private fun FullScreenPlayerOverlay(
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .clickable { showLyrics = !showLyrics },
+                                    .clickable { showLyrics = false },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
@@ -2356,34 +2334,14 @@ private fun FullScreenPlayerOverlay(
                                 )
                             }
                         } else {
-                            LazyColumn(
-                                state = lyricsListState,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clickable { showLyrics = !showLyrics },
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                itemsIndexed(
-                                    items = lyricLines,
-                                    key = { index, line -> "$index-${line.timeMs}" },
-                                ) { index, line ->
-                                    Text(
-                                        text = line.text,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = when {
-                                            !isSyncedLyrics || index == activeLyricLine ->
-                                                MaterialTheme.colorScheme.onBackground
-                                            else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-                                        },
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.fillMaxWidth()
-                                            .clickable {
-                                                line.timeMs?.let(onSeekTo)
-                                            }
-                                            .padding(horizontal = 8.dp, vertical = 7.dp),
-                                    )
-                                }
-                            }
+                            SyncedLyricsView(
+                                lyricLines = lyricLines,
+                                isSyncedLyrics = isSyncedLyrics,
+                                positionMsFlow = positionMsFlow,
+                                lyricsListState = lyricsListState,
+                                onToggleLyrics = { showLyrics = false },
+                                onSeekTo = onSeekTo,
+                            )
                         }
                     } else {
                         Box(
@@ -2391,7 +2349,7 @@ private fun FullScreenPlayerOverlay(
                                 .fillMaxWidth()
                                 .aspectRatio(1f)
                                 .clickable(enabled = lyricLines.isNotEmpty()) {
-                                    showLyrics = !showLyrics
+                                    showLyrics = true
                                 }
                                 .drawBehind {
                                     if (accentColor != null) {
@@ -2549,11 +2507,11 @@ private fun FullScreenPlayerOverlay(
                     ) {
                         Icon(
                             painter = painterResource(
-                                if (isFavorite) R.drawable.ic_heart_filled else R.drawable.ic_heart
+                                if (isFavorite) R.drawable.ic_heart_filled else R.drawable.ic_heart,
                             ),
                             contentDescription = null,
                             tint = if (isFavorite) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onBackground,
+                            else MaterialTheme.colorScheme.onBackground,
                             modifier = Modifier.size(22.dp),
                         )
                     }
@@ -2570,10 +2528,10 @@ private fun FullScreenPlayerOverlay(
                 }
             }
         }
+
         if (showEditTrackSheet && currentTrack != null) {
             EditTrackSheet(
                 track = currentTrack,
-                coverVersion = coverVersion,
                 hasCustomCover = trackOverrides[currentTrack.id]?.hasCustomCover ?: false,
                 hasLyrics = lyricLines.isNotEmpty(),
                 coverBitmap = fullBitmap,
@@ -2602,14 +2560,14 @@ private fun FullScreenPlayerOverlay(
                 },
             )
         }
+
         if (showEqualizerSheet) {
             val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-            val sheetBg = if (isDark) Color(0xFF0E0E0E) else Color(0xFFF6F6F6)
             ModalBottomSheet(
                 onDismissRequest = { showEqualizerSheet = false },
                 sheetState = sheetState,
                 dragHandle = { MinimalSheetHandle() },
-                containerColor = sheetBg,
+                containerColor = LocalAppSurfaces.current.surface2,
                 contentColor = MaterialTheme.colorScheme.onBackground,
             ) {
                 EqualizerSheetContent(
@@ -2631,7 +2589,6 @@ private fun FullScreenPlayerOverlay(
 @Composable
 private fun EditTrackSheet(
     track: AudioTrack,
-    coverVersion: Long,
     hasCustomCover: Boolean,
     hasLyrics: Boolean,
     coverBitmap: Bitmap?,
@@ -2651,8 +2608,8 @@ private fun EditTrackSheet(
     onSave: (String, String, String) -> Unit,
     onResetAll: () -> Unit,
 ) {
-    var title by remember(track.id, coverVersion) { mutableStateOf(track.title) }
-    var artist by remember(track.id, coverVersion) { mutableStateOf(track.artist) }
+    var title by remember(track.id) { mutableStateOf(track.title) }
+    var artist by remember(track.id) { mutableStateOf(track.artist) }
     var lyricsText by remember(track.id) { mutableStateOf("") }
     val context = LocalContext.current
     LaunchedEffect(track.id, lyricsRefreshTrigger) {
@@ -2665,9 +2622,7 @@ private fun EditTrackSheet(
         }
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val isDark = LocalIsDarkTheme.current
     val surfaces = LocalAppSurfaces.current
-    val sheetBg = surfaces.surface2
     val scope = rememberCoroutineScope()
     var showLyricsSyncOverlay by remember(track.id) { mutableStateOf(false) }
 
@@ -2700,7 +2655,7 @@ private fun EditTrackSheet(
             onDismissRequest = onDismiss,
             sheetState = sheetState,
             dragHandle = { MinimalSheetHandle() },
-            containerColor = sheetBg,
+            containerColor = surfaces.surface2,
             contentColor = MaterialTheme.colorScheme.onBackground,
         ) {
             Column(
@@ -2710,191 +2665,190 @@ private fun EditTrackSheet(
                     .navigationBarsPadding()
                     .padding(bottom = 12.dp),
             ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.edit_track_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-                TextButton(
-                    onClick = onResetAll,
-                    contentPadding = PaddingValues(horizontal = 8.dp),
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = stringResource(R.string.edit_track_reset_short),
-                        color = MaterialTheme.colorScheme.error,
-                        maxLines = 1,
-                        softWrap = false,
+                        text = stringResource(R.string.edit_track_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onBackground,
                     )
-                }
-            }
-            Column(
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(104.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                        contentAlignment = Alignment.Center,
+                    TextButton(
+                        onClick = onResetAll,
+                        contentPadding = PaddingValues(horizontal = 8.dp),
                     ) {
-                        if (coverBitmap != null) {
-                            Image(
-                                bitmap = coverBitmap.asImageBitmap(),
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        } else {
-                            TrackNoteGlyph(
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(44.dp),
-                            )
-                        }
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        TonalActionButton(
-                            label = stringResource(R.string.edit_track_cover_pick),
-                            onClick = onPickCover,
-                            modifier = Modifier.fillMaxWidth(),
+                        Text(
+                            text = stringResource(R.string.edit_track_reset_short),
+                            color = MaterialTheme.colorScheme.error,
+                            maxLines = 1,
+                            softWrap = false,
                         )
-                        if (hasCustomCover) {
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(104.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (coverBitmap != null) {
+                                Image(
+                                    bitmap = coverBitmap.asImageBitmap(),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                TrackNoteGlyph(
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(44.dp),
+                                )
+                            }
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             TonalActionButton(
-                                label = stringResource(R.string.edit_track_cover_reset),
-                                onClick = onResetCover,
+                                label = stringResource(R.string.edit_track_cover_pick),
+                                onClick = onPickCover,
                                 modifier = Modifier.fillMaxWidth(),
                             )
+                            if (hasCustomCover) {
+                                TonalActionButton(
+                                    label = stringResource(R.string.edit_track_cover_reset),
+                                    onClick = onResetCover,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
                         }
                     }
-                }
-                Spacer(Modifier.height(16.dp))
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text(stringResource(R.string.edit_track_name_label)) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = appFieldColors(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = artist,
-                    onValueChange = { artist = it },
-                    label = { Text(stringResource(R.string.edit_track_artist_label)) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = appFieldColors(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = lyricsText,
-                    onValueChange = { lyricsText = it },
-                    label = { Text(stringResource(R.string.edit_track_lyrics_label)) },
-                    placeholder = { Text(stringResource(R.string.edit_track_lyrics_hint)) },
-                    singleLine = false,
-                    minLines = 3,
-                    maxLines = 6,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = appFieldColors(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    TonalActionButton(
-                        label = stringResource(R.string.lyrics_attach),
-                        onClick = onAttachLyrics,
-                        modifier = Modifier.weight(1f).height(40.dp),
+                    Spacer(Modifier.height(16.dp))
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text(stringResource(R.string.edit_track_name_label)) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = appFieldColors(),
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    TonalActionButton(
-                        label = stringResource(R.string.lyrics_sync_button),
-                        onClick = { showLyricsSyncOverlay = true },
-                        enabled = lyricsText.isNotBlank(),
-                        modifier = Modifier.weight(1f).height(40.dp),
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = artist,
+                        onValueChange = { artist = it },
+                        label = { Text(stringResource(R.string.edit_track_artist_label)) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = appFieldColors(),
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                }
-                if (hasLyrics || lyricsText.isNotBlank()) {
-                    TonalActionButton(
-                        label = stringResource(R.string.lyrics_remove),
-                        onClick = onRemoveLyrics,
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = lyricsText,
+                        onValueChange = { lyricsText = it },
+                        label = { Text(stringResource(R.string.edit_track_lyrics_label)) },
+                        placeholder = { Text(stringResource(R.string.edit_track_lyrics_hint)) },
+                        singleLine = false,
+                        minLines = 3,
+                        maxLines = 6,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = appFieldColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(40.dp)
                             .padding(top = 8.dp),
-                    )
-                }
-            }
-            Surface(
-                color = surfaces.surface2,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(width = 1.dp, color = Color.Transparent)
-                        .drawBehind {
-                            drawLine(
-                                color = surfaces.hairline,
-                                start = Offset(0f, 0f),
-                                end = Offset(size.width, 0f),
-                                strokeWidth = 1.dp.toPx(),
-                            )
-                        }
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(
-                        onClick = onDismiss,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(
-                            stringResource(R.string.edit_track_cancel),
-                            maxLines = 1,
-                            softWrap = false,
+                        TonalActionButton(
+                            label = stringResource(R.string.lyrics_attach),
+                            onClick = onAttachLyrics,
+                            modifier = Modifier.weight(1f).height(40.dp),
+                        )
+                        TonalActionButton(
+                            label = stringResource(R.string.lyrics_sync_button),
+                            onClick = { showLyricsSyncOverlay = true },
+                            enabled = lyricsText.isNotBlank(),
+                            modifier = Modifier.weight(1f).height(40.dp),
                         )
                     }
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Button(
-                        onClick = { onSave(title, artist, lyricsText) },
-                        shape = RoundedCornerShape(20.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    ) {
-                        Text(
-                            stringResource(R.string.edit_track_save),
-                            maxLines = 1,
-                            softWrap = false,
+                    if (hasLyrics || lyricsText.isNotBlank()) {
+                        TonalActionButton(
+                            label = stringResource(R.string.lyrics_remove),
+                            onClick = onRemoveLyrics,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(40.dp)
+                                .padding(top = 8.dp),
                         )
+                    }
+                }
+                Surface(
+                    color = surfaces.surface2,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .drawBehind {
+                                drawLine(
+                                    color = surfaces.hairline,
+                                    start = Offset(0f, 0f),
+                                    end = Offset(size.width, 0f),
+                                    strokeWidth = 1.dp.toPx(),
+                                )
+                            }
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(
+                            onClick = onDismiss,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                stringResource(R.string.edit_track_cancel),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Button(
+                            onClick = { onSave(title, artist, lyricsText) },
+                            shape = RoundedCornerShape(20.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                stringResource(R.string.edit_track_save),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     }
                 }
             }
         }
     }
-}
 }
 
 @Composable
@@ -3045,11 +2999,15 @@ private fun SettingsSheetContent(
                         .clip(CircleShape)
                         .background(swatch)
                         .then(
-                            if (selected) Modifier.border(
-                                width = 2.dp,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                shape = CircleShape,
-                            ) else Modifier
+                            if (selected) {
+                                Modifier.border(
+                                    width = 2.dp,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    shape = CircleShape,
+                                )
+                            } else {
+                                Modifier
+                            },
                         )
                         .semantics { contentDescription = cd }
                         .clickable { onSelectAccentColor(accent) },
@@ -3323,18 +3281,18 @@ fun EmptyStateCard(
                 tint = LocalAppSurfaces.current.textSecondary,
                 modifier = Modifier.size(48.dp),
             )
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    textAlign = TextAlign.Center,
-                )
-                Text(
-                    text = body,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
@@ -3342,7 +3300,7 @@ fun EmptyStateCard(
 @Composable
 private fun CompactBanner(text: String, isError: Boolean, onDismiss: (() -> Unit)?) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         shape = BannerShape,
         color = MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(

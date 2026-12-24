@@ -5,15 +5,8 @@ import androidx.compose.runtime.Immutable
 
 enum class LibrarySource {
     DEVICE,
-    SAF_FOLDER,
+    PLAYLISTS,
     FAVORITES,
-}
-
-enum class SortOrder {
-    TITLE,
-    ARTIST,
-    DURATION,
-    DATE_ADDED,
 }
 
 enum class UiTabContext {
@@ -68,12 +61,6 @@ enum class PlaybackMode {
     }
 }
 
-enum class FolderAccessMode {
-    PERSISTENT_READ_WRITE,
-    PERSISTENT_READ_ONLY,
-    TEMPORARY_SESSION_ONLY,
-}
-
 enum class AppThemeMode {
     SYSTEM,
     DARK,
@@ -110,10 +97,7 @@ data class AudioTrack(
 data class PlayerSettings(
     val isLoaded: Boolean = false,
     val librarySource: LibrarySource = LibrarySource.DEVICE,
-    val sortOrder: SortOrder = SortOrder.TITLE,
     val includeNonMusicAudio: Boolean = true,
-    val safFolderUri: String? = null,
-    val safFolderName: String? = null,
     val playbackMode: PlaybackMode = PlaybackMode.REPEAT_QUEUE,
     val lastTrackId: String? = null,
     val lastPositionMs: Long = 0L,
@@ -122,18 +106,6 @@ data class PlayerSettings(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val accentColor: AppAccentColor = AppAccentColor.WHITE,
 )
-
-sealed interface SafScanResult {
-    data class Success(
-        val folderDisplayName: String,
-        val accessMode: FolderAccessMode,
-        val tracks: List<AudioTrack>,
-    ) : SafScanResult
-
-    data object PermissionLost : SafScanResult
-    data object FolderUnavailable : SafScanResult
-    data class Error(val detail: String) : SafScanResult
-}
 
 @Immutable
 data class PlaylistTrackRef(
@@ -149,12 +121,6 @@ data class Playlist(
     val name: String,
     val items: List<PlaylistTrackRef>,
     val createdAtMillis: Long,
-)
-
-data class ImportSummary(
-    val copiedCount: Int,
-    val skippedDuplicates: Int,
-    val errorCount: Int,
 )
 
 @Immutable
@@ -192,7 +158,9 @@ fun formatTrackTitle(rawTitle: String?, displayName: String, fallback: String): 
         .replace('_', ' ')
         .replace(MULTI_SPACE_REGEX, " ")
         .trim()
-    if (cleanedCandidate.isEmpty() || cleanedCandidate.equals("<unknown>", ignoreCase = true)) return fallback
+    if (cleanedCandidate.isEmpty() || cleanedCandidate.equals("<unknown>", ignoreCase = true)) {
+        return fallback
+    }
 
     val looksLikeFileName = cleanRaw == null ||
         candidate.equals(fileBase, ignoreCase = true) ||

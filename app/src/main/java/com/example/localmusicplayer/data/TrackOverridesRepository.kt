@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.runtime.Immutable
 import com.example.localmusicplayer.model.AudioTrack
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -19,17 +18,18 @@ data class TrackOverride(
 )
 
 fun AudioTrack.applyOverride(override: TrackOverride?): AudioTrack =
-    if (override == null) this
-    else copy(
-        title = override.title?.takeIf { it.isNotBlank() } ?: title,
-        artist = override.artist?.takeIf { it.isNotBlank() } ?: artist,
-    )
+    if (override == null) {
+        this
+    } else {
+        copy(
+            title = override.title?.takeIf { it.isNotBlank() } ?: title,
+            artist = override.artist?.takeIf { it.isNotBlank() } ?: artist,
+        )
+    }
 
 class TrackOverridesRepository(context: Context) {
-    private val appContext = context.applicationContext
-    private val file = File(appContext.filesDir, "track_overrides.json")
-    private val tmpFile = File(appContext.filesDir, "track_overrides.json.tmp")
-    private val mutex = Mutex()
+    private val file = File(context.applicationContext.filesDir, FILE_NAME)
+    private val mutex = AtomicFileStore.mutexFor(FILE_NAME)
 
     suspend fun loadAll(): Map<String, TrackOverride> = withContext(Dispatchers.IO) {
         mutex.withLock { readLocked() }
@@ -97,6 +97,8 @@ class TrackOverridesRepository(context: Context) {
                     )
                 }
             }
+        }.onFailure {
+            AtomicFileStore.backupCorruptFile(file)
         }.getOrDefault(emptyMap())
     }
 
@@ -113,10 +115,10 @@ class TrackOverridesRepository(context: Context) {
                 },
             )
         }
-        tmpFile.writeText(root.toString(), Charsets.UTF_8)
-        if (!tmpFile.renameTo(file)) {
-            tmpFile.copyTo(file, overwrite = true)
-            tmpFile.delete()
-        }
+        AtomicFileStore.writeTextAtomic(file, root.toString())
+    }
+
+    private companion object {
+        const val FILE_NAME = "track_overrides.json"
     }
 }

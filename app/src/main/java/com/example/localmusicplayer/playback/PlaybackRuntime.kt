@@ -71,10 +71,14 @@ object PlaybackRuntime {
     val equalizerState: StateFlow<EqualizerUiState> = _equalizerState.asStateFlow()
 
     @Volatile
+    var hasLoadedMode: Boolean = false
+
+    @Volatile
     var baseQueue: List<AudioTrack> = emptyList()
 
-    fun setMode(mode: PlaybackMode) {
+    fun setMode(mode: PlaybackMode, fromService: Boolean = false) {
         _playbackMode.value = mode
+        if (fromService) hasLoadedMode = true
     }
 
     fun setSleepTimer(state: SleepTimerState) {

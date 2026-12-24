@@ -7,12 +7,12 @@ import com.example.localmusicplayer.model.AppThemeMode
 import com.example.localmusicplayer.model.PlayerSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -20,6 +20,7 @@ import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -34,15 +35,21 @@ data class BackupMetaPayload(
 
 object BackupManager {
     private const val MAX_ENTRY_BYTES = 10L * 1024L * 1024L
+    private const val MAX_META_BYTES = 1L * 1024L * 1024L
     private const val MAX_TOTAL_BYTES = 64L * 1024L * 1024L
     private const val MAX_ENTRY_COUNT = 512
     private const val META_ENTRY_NAME = "app_meta.json"
-    private val ROOT_JSON_FILES = setOf(
+    private const val LYRICS_LOCK = "lyrics_store"
+
+    private val ROOT_JSON_ARRAY_FILES = setOf(
         "playlists.json",
-        "track_overrides.json",
-        "equalizer.json",
         "manual_tracks.json",
     )
+    private val ROOT_JSON_OBJECT_FILES = setOf(
+        "track_overrides.json",
+        "equalizer.json",
+    )
+    private val ROOT_JSON_FILES = ROOT_JSON_ARRAY_FILES + ROOT_JSON_OBJECT_FILES
     private val SAFE_SUBDIRS = setOf("custom_covers", "lyrics")
     private val SAFE_FILE_REGEX = Regex("""^[a-zA-Z0-9_-]+\.(jpg|lrc)$""")
 
@@ -58,6 +65,15 @@ object BackupManager {
     ): Boolean = withContext(Dispatchers.IO) {
         val appContext = context.applicationContext
         try {
+            val rootSnapshots = linkedMapOf<String, ByteArray>()
+            for (name in ROOT_JSON_FILES) {
+                val file = File(appContext.filesDir, name)
+                val bytes = AtomicFileStore.mutexFor(name).withLock {
+                    if (file.isFile) file.readBytes() else null
+                }
+                if (bytes != null) rootSnapshots[name] = bytes
+            }
+
             val rawOut = appContext.contentResolver.openOutputStream(targetUri, "w")
                 ?: throw IOException("Unable to open backup destination")
             ZipOutputStream(BufferedOutputStream(rawOut)).use { zip ->
@@ -73,9 +89,10 @@ object BackupManager {
                 zip.write(metaJson.toString().toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
 
-                for (name in ROOT_JSON_FILES) {
-                    val file = File(appContext.filesDir, name)
-                    if (file.isFile) addFileToZip(zip, file, name)
+                for ((name, bytes) in rootSnapshots) {
+                    zip.putNextEntry(ZipEntry(name))
+                    zip.write(bytes)
+                    zip.closeEntry()
                 }
 
                 for (dirName in SAFE_SUBDIRS) {
@@ -100,15 +117,18 @@ object BackupManager {
         sourceUri: Uri,
     ): Pair<Int, BackupMetaPayload?>? = withContext(Dispatchers.IO) {
         val appContext = context.applicationContext
-        val stagedFiles = linkedMapOf<File, ByteArray>()
+        val stagingDir = File(appContext.cacheDir, "backup_restore_${UUID.randomUUID()}")
+        val stagedMoves = mutableListOf<Pair<File, File>>()
         val seenEntries = mutableSetOf<String>()
         var metaPayload: BackupMetaPayload? = null
         var restoredCount = 0
         var totalBytes = 0L
 
         try {
+            if (!stagingDir.mkdirs()) throw IOException("Unable to create staging directory")
             val rawIn = appContext.contentResolver.openInputStream(sourceUri)
                 ?: throw IOException("Unable to open backup")
+
             ZipInputStream(BufferedInputStream(rawIn)).use { zip ->
                 var entryCount = 0
                 while (true) {
@@ -122,17 +142,33 @@ object BackupManager {
                     if (!seenEntries.add(name)) throw IOException("Duplicate backup entry")
 
                     if (name == META_ENTRY_NAME) {
-                        val bytes = readBounded(zip, MAX_ENTRY_BYTES, MAX_TOTAL_BYTES - totalBytes)
-                        totalBytes += bytes.size
-                        metaPayload = parseMeta(bytes.toString(Charsets.UTF_8))
-                        if (metaPayload == null) throw IOException("Invalid backup metadata")
+                        val stagedMeta = File(stagingDir, META_ENTRY_NAME)
+                        val written = copyBoundedToFile(
+                            zip = zip,
+                            target = stagedMeta,
+                            entryLimit = MAX_META_BYTES,
+                            totalRemaining = MAX_TOTAL_BYTES - totalBytes,
+                        )
+                        totalBytes += written
+                        metaPayload = parseMeta(stagedMeta.readText(Charsets.UTF_8))
+                            ?: throw IOException("Invalid backup metadata")
                         restoredCount++
                     } else {
                         val target = targetForEntry(appContext.filesDir, name)
                             ?: throw IOException("Unexpected backup entry")
-                        val bytes = readBounded(zip, MAX_ENTRY_BYTES, MAX_TOTAL_BYTES - totalBytes)
-                        totalBytes += bytes.size
-                        stagedFiles[target] = bytes
+                        val stagedTarget = targetForEntry(stagingDir, name)
+                            ?: throw IOException("Unexpected staging target")
+                        val written = copyBoundedToFile(
+                            zip = zip,
+                            target = stagedTarget,
+                            entryLimit = MAX_ENTRY_BYTES,
+                            totalRemaining = MAX_TOTAL_BYTES - totalBytes,
+                        )
+                        totalBytes += written
+                        if (name in ROOT_JSON_FILES) {
+                            validateRootJson(name, stagedTarget)
+                        }
+                        stagedMoves.add(stagedTarget to target)
                         restoredCount++
                     }
                     zip.closeEntry()
@@ -140,29 +176,52 @@ object BackupManager {
             }
 
             if (restoredCount == 0) return@withContext null
-            stagedFiles.forEach { (target, bytes) -> writeFileAtomic(target, bytes) }
+
+            val locks = ROOT_JSON_FILES + LYRICS_LOCK
+            AtomicFileStore.withLocks(locks) {
+                for ((staged, target) in stagedMoves) {
+                    AtomicFileStore.moveFileAtomic(staged, target)
+                }
+            }
             restoredCount to metaPayload
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
             null
+        } finally {
+            runCatching { stagingDir.deleteRecursively() }
         }
     }
 
-    private fun targetForEntry(filesDir: File, name: String): File? {
-        if (name in ROOT_JSON_FILES) return File(filesDir, name)
-        if ('/' !in name || name.startsWith('/')) return null
-        val directory = name.substringBefore('/')
-        val fileName = name.substringAfter('/')
-        if (directory !in SAFE_SUBDIRS ||
-            fileName.contains('/') ||
-            fileName == "." ||
-            fileName == ".." ||
-            !SAFE_FILE_REGEX.matches(fileName)
-        ) {
-            return null
+    private fun validateRootJson(name: String, file: File) {
+        val raw = file.readText(Charsets.UTF_8)
+        when (name) {
+            in ROOT_JSON_ARRAY_FILES -> JSONArray(raw)
+            in ROOT_JSON_OBJECT_FILES -> JSONObject(raw)
         }
-        return File(File(filesDir, directory), fileName)
+    }
+
+    private fun targetForEntry(baseDir: File, name: String): File? {
+        val candidate = when {
+            name in ROOT_JSON_FILES -> File(baseDir, name)
+            '/' in name && !name.startsWith('/') -> {
+                val directory = name.substringBefore('/')
+                val fileName = name.substringAfter('/')
+                if (
+                    directory !in SAFE_SUBDIRS ||
+                    fileName.contains('/') ||
+                    fileName == "." ||
+                    fileName == ".." ||
+                    !SAFE_FILE_REGEX.matches(fileName)
+                ) {
+                    return null
+                }
+                File(File(baseDir, directory), fileName)
+            }
+            else -> return null
+        }
+        val baseCanonical = baseDir.canonicalPath + File.separator
+        return candidate.takeIf { it.canonicalPath.startsWith(baseCanonical) }
     }
 
     private fun addFileToZip(zip: ZipOutputStream, file: File, entryName: String) {
@@ -171,36 +230,31 @@ object BackupManager {
         zip.closeEntry()
     }
 
-    private fun readBounded(zip: ZipInputStream, entryLimit: Long, totalRemaining: Long): ByteArray {
-        val output = ByteArrayOutputStream()
-        val buffer = ByteArray(8192)
-        var entryBytes = 0L
-        while (true) {
-            val read = zip.read(buffer)
-            if (read < 0) break
-            entryBytes += read
-            if (entryBytes > entryLimit || entryBytes > totalRemaining) {
-                throw IOException("Backup entry exceeds size limit")
-            }
-            output.write(buffer, 0, read)
-        }
-        return output.toByteArray()
-    }
-
-    private fun writeFileAtomic(target: File, bytes: ByteArray) {
-        val parent = target.parentFile ?: throw IOException("Invalid backup target")
+    private fun copyBoundedToFile(
+        zip: ZipInputStream,
+        target: File,
+        entryLimit: Long,
+        totalRemaining: Long,
+    ): Long {
+        val parent = target.parentFile ?: throw IOException("Invalid staging target")
         if (!parent.isDirectory && !parent.mkdirs()) {
-            throw IOException("Unable to create backup directory")
+            throw IOException("Unable to create staging subdirectory")
         }
-        val temporary = File(parent, "${target.name}.tmp")
-        FileOutputStream(temporary).use { output ->
-            output.write(bytes)
-            output.fd.sync()
+        val buffer = ByteArray(8 * 1024)
+        var entryBytes = 0L
+        FileOutputStream(target).use { output ->
+            while (true) {
+                val read = zip.read(buffer)
+                if (read < 0) break
+                entryBytes += read
+                if (entryBytes > entryLimit || entryBytes > totalRemaining) {
+                    throw IOException("Backup entry exceeds size limit")
+                }
+                output.write(buffer, 0, read)
+            }
+            output.flush()
         }
-        if (!temporary.renameTo(target)) {
-            temporary.copyTo(target, overwrite = true)
-            if (!temporary.delete()) throw IOException("Unable to clean temporary backup file")
-        }
+        return entryBytes
     }
 
     private fun parseMeta(raw: String): BackupMetaPayload? = runCatching {

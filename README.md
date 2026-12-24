@@ -59,7 +59,7 @@ app/src/main/java/com/example/localmusicplayer/
 ./gradlew assembleDebug
 ```
 
-Готовый подписанный APK доступен в разделе **[Releases](https://github.com/<username>/Soclefa/releases)**.
+Готовый подписанный APK доступен в разделе **[Releases](https://github.com/Cawird/Soclefa/releases)**.
 
 > Перед публикацией на GitHub не добавляйте в репозиторий файлы подписи (`*.jks`, `*.keystore`) и `local.properties` (уже исключены в `.gitignore`).
 

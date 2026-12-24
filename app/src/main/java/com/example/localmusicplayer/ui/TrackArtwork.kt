@@ -1,8 +1,8 @@
 package com.example.localmusicplayer.ui
 
+import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -19,15 +19,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import android.net.Uri
 import com.example.localmusicplayer.R
 import com.example.localmusicplayer.data.AlbumArtLoader
 import com.example.localmusicplayer.ui.icons.ActiveBarsGlyph
@@ -72,12 +71,6 @@ fun TrackArtworkBox(
             else AlbumArtLoader.load(context, trackId, uri, isFromSaf)
     }
     val surfaces = LocalAppSurfaces.current
-    val borderColor = if (isUnavailable) {
-        MaterialTheme.colorScheme.error
-    } else {
-        Color.Transparent
-    }
-    val fallbackBg = surfaces.surface1
     val noteColor = when {
         isUnavailable -> MaterialTheme.colorScheme.error
         isActive -> MaterialTheme.colorScheme.onBackground
@@ -88,7 +81,7 @@ fun TrackArtworkBox(
     } else {
         MaterialTheme.colorScheme.onPrimary
     }
-    val bgColor = if (bitmap != null) MaterialTheme.colorScheme.surfaceVariant else fallbackBg
+    val bgColor = if (bitmap != null) MaterialTheme.colorScheme.surfaceVariant else surfaces.surface1
     Box(
         modifier = Modifier.size(size).clip(shape).background(bgColor),
         contentAlignment = Alignment.Center,
@@ -118,7 +111,7 @@ fun TrackArtworkBox(
                             }
                         } else {
                             Modifier
-                        }
+                        },
                     ),
                 contentAlignment = Alignment.Center,
             ) {
@@ -144,7 +137,7 @@ fun TrackArtworkBox(
                             }
                         } else {
                             Modifier
-                        }
+                        },
                     ),
                 contentAlignment = Alignment.Center,
             ) {
