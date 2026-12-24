@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -129,6 +130,11 @@ fun PlaylistsTabContent(
     var pickerTarget by remember { mutableStateOf<Playlist?>(null) }
     val trackNotePainter = painterResource(R.drawable.ic_tracks)
     var selectedForDelete by remember(selectedPlaylistId) { mutableStateOf<Set<String>>(emptySet()) }
+    val playlistsListState = rememberLazyListState()
+    val playlistDetailListState = rememberLazyListState()
+    LaunchedEffect(selectedPlaylistId) {
+        if (selectedPlaylistId != null) playlistDetailListState.scrollToItem(0)
+    }
     val libraryById = remember(allLibraryTracks) { allLibraryTracks.associateBy { it.id } }
 
     LaunchedEffect(showCreateRequest) {
@@ -218,27 +224,34 @@ fun PlaylistsTabContent(
                     body = stringResource(R.string.playlist_empty_hint),
                 )
             } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
-                    contentPadding = bottomContentPadding,
-                ) {
-                    items(
-                        items = visible,
-                        key = { it.id },
-                        contentType = { "playlist" },
-                    ) { playlist ->
-                        PlaylistRow(
-                            playlist = playlist,
-                            onOpen = { onSelectPlaylist(playlist.id) },
-                            onAdd = { pickerTarget = playlist },
-                            onRename = {
-                                showCreate = false
-                                renameTarget = playlist
-                            },
-                            onDelete = { deleteTarget = playlist },
-                            onExport = { onExportPlaylist(playlist) },
-                        )
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    LazyColumn(
+                        state = playlistsListState,
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                        contentPadding = bottomContentPadding,
+                    ) {
+                        items(
+                            items = visible,
+                            key = { it.id },
+                            contentType = { "playlist" },
+                        ) { playlist ->
+                            PlaylistRow(
+                                playlist = playlist,
+                                onOpen = { onSelectPlaylist(playlist.id) },
+                                onAdd = { pickerTarget = playlist },
+                                onRename = {
+                                    showCreate = false
+                                    renameTarget = playlist
+                                },
+                                onDelete = { deleteTarget = playlist },
+                                onExport = { onExportPlaylist(playlist) },
+                            )
+                        }
                     }
+                    TopScrollFade(
+                        listState = playlistsListState,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
                 }
             }
         }
@@ -373,80 +386,87 @@ fun PlaylistsTabContent(
                     }
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
-                    contentPadding = bottomContentPadding,
-                ) {
-                    items(
-                        items = entries,
-                        key = { it.first.trackId },
-                        contentType = { "playlist_track" },
-                    ) { (ref, track) ->
-                        PlaylistTrackRow(
-                            ref = ref,
-                            track = track,
-                            coverVersion = trackOverrides[track?.id ?: ref.trackId]?.coverVersion ?: 0L,
-                            trackNotePainter = trackNotePainter,
-                            isActive = track?.id == activeTrackId,
-                            isPlaying = isPlaying,
-                            selectionMode = selectionMode,
-                            selected = ref.trackId in selectedForDelete,
-                            onPlay = { track?.let { onPlayFromPlaylist(queue, it) } },
-                            onRemove = { onRemoveTrackFromPlaylist(selected.id, ref.trackId) },
-                            onToggleSelection = {
-                                selectedForDelete = if (ref.trackId in selectedForDelete) {
-                                    selectedForDelete - ref.trackId
-                                } else {
-                                    selectedForDelete + ref.trackId
-                                }
-                            },
-                            isFavorite = ref.trackId in favoriteTrackIds,
-                            onToggleFavorite = onToggleFavorite,
-                            canReorder = canReorder,
-                            isDragged = draggedTrackId == ref.trackId,
-                            dragOffsetY = dragOffsetY,
-                            onDragStart = {
-                                draggedTrackId = ref.trackId
-                                dragOffsetY = 0f
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            },
-                            onDragCancel = {
-                                reorderedItems = selected.items
-                                draggedTrackId = null
-                                dragOffsetY = 0f
-                            },
-                            onDragEnd = {
-                                if (draggedTrackId != null && reorderedItems != selected.items) {
-                                    onSavePlaylistItems(selected.id, reorderedItems)
-                                }
-                                draggedTrackId = null
-                                dragOffsetY = 0f
-                            },
-                            onDrag = { change, amount ->
-                                change.consume()
-                                dragOffsetY += amount.y
-                                val currentIndex = reorderedItems.indexOfFirst {
-                                    it.trackId == draggedTrackId
-                                }
-                                if (currentIndex >= 0) {
-                                    val targetIndex = when {
-                                        dragOffsetY >= rowHeightPx && currentIndex < reorderedItems.lastIndex ->
-                                            currentIndex + 1
-                                        dragOffsetY <= -rowHeightPx && currentIndex > 0 ->
-                                            currentIndex - 1
-                                        else -> currentIndex
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    LazyColumn(
+                        state = playlistDetailListState,
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                        contentPadding = bottomContentPadding,
+                    ) {
+                        items(
+                            items = entries,
+                            key = { it.first.trackId },
+                            contentType = { "playlist_track" },
+                        ) { (ref, track) ->
+                            PlaylistTrackRow(
+                                ref = ref,
+                                track = track,
+                                coverVersion = trackOverrides[track?.id ?: ref.trackId]?.coverVersion ?: 0L,
+                                trackNotePainter = trackNotePainter,
+                                isActive = track?.id == activeTrackId,
+                                isPlaying = isPlaying,
+                                selectionMode = selectionMode,
+                                selected = ref.trackId in selectedForDelete,
+                                onPlay = { track?.let { onPlayFromPlaylist(queue, it) } },
+                                onRemove = { onRemoveTrackFromPlaylist(selected.id, ref.trackId) },
+                                onToggleSelection = {
+                                    selectedForDelete = if (ref.trackId in selectedForDelete) {
+                                        selectedForDelete - ref.trackId
+                                    } else {
+                                        selectedForDelete + ref.trackId
                                     }
-                                    if (targetIndex != currentIndex) {
-                                        reorderedItems = reorderedItems.toMutableList().apply {
-                                            add(targetIndex, removeAt(currentIndex))
+                                },
+                                isFavorite = ref.trackId in favoriteTrackIds,
+                                onToggleFavorite = onToggleFavorite,
+                                canReorder = canReorder,
+                                isDragged = draggedTrackId == ref.trackId,
+                                dragOffsetY = dragOffsetY,
+                                onDragStart = {
+                                    draggedTrackId = ref.trackId
+                                    dragOffsetY = 0f
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                },
+                                onDragCancel = {
+                                    reorderedItems = selected.items
+                                    draggedTrackId = null
+                                    dragOffsetY = 0f
+                                },
+                                onDragEnd = {
+                                    if (draggedTrackId != null && reorderedItems != selected.items) {
+                                        onSavePlaylistItems(selected.id, reorderedItems)
+                                    }
+                                    draggedTrackId = null
+                                    dragOffsetY = 0f
+                                },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    dragOffsetY += amount.y
+                                    val currentIndex = reorderedItems.indexOfFirst {
+                                        it.trackId == draggedTrackId
+                                    }
+                                    if (currentIndex >= 0) {
+                                        val targetIndex = when {
+                                            dragOffsetY >= rowHeightPx && currentIndex < reorderedItems.lastIndex ->
+                                                currentIndex + 1
+                                            dragOffsetY <= -rowHeightPx && currentIndex > 0 ->
+                                                currentIndex - 1
+                                            else -> currentIndex
                                         }
-                                        dragOffsetY -= (targetIndex - currentIndex) * rowHeightPx
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        if (targetIndex != currentIndex) {
+                                            reorderedItems = reorderedItems.toMutableList().apply {
+                                                add(targetIndex, removeAt(currentIndex))
+                                            }
+                                            dragOffsetY -= (targetIndex - currentIndex) * rowHeightPx
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
                                     }
-                                }
-                            },
-                        )
+                                },
+                            )
+                        }
                     }
+                    TopScrollFade(
+                        listState = playlistDetailListState,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
                 }
             }
         }

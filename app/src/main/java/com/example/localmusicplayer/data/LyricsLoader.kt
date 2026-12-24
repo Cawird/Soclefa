@@ -24,6 +24,10 @@ object LyricsLoader {
         pattern = """^\[(?:ar|ti|al|au|by|offset|length|re|ve|id|la|tool|#):.*]$""",
         option = RegexOption.IGNORE_CASE,
     )
+    private val OFFSET_TAG_REGEX = Regex(
+        pattern = """^\[offset:\s*([+-]?\d+)\s*]$""",
+        option = RegexOption.IGNORE_CASE,
+    )
     private val mutex = AtomicFileStore.mutexFor(LYRICS_LOCK)
 
     private fun lyricsDir(context: Context): File =
@@ -123,9 +127,17 @@ object LyricsLoader {
     fun parseLrc(rawText: String): List<LyricLine> {
         val synced = mutableListOf<LyricLine>()
         val plain = mutableListOf<LyricLine>()
+        var offsetMs = 0L
         for (raw in rawText.removePrefix("\uFEFF").lineSequence()) {
             val line = raw.trim()
             if (line.isEmpty()) continue
+            val offsetMatch = OFFSET_TAG_REGEX.find(line)
+            if (offsetMatch != null) {
+                offsetMs = offsetMatch.groupValues.getOrNull(1)?.toLongOrNull()
+                    ?.coerceIn(-60_000L, 60_000L)
+                    ?: offsetMs
+                continue
+            }
             val matches = TIMESTAMP_REGEX.findAll(line).toList()
             if (matches.isEmpty()) {
                 if (!LRC_META_TAG_REGEX.matches(line)) {
@@ -141,7 +153,13 @@ object LyricsLoader {
                 }
             }
         }
-        return if (synced.isNotEmpty()) synced.sortedBy { it.timeMs ?: 0L } else plain
+        return if (synced.isNotEmpty()) {
+            synced
+                .map { it.copy(timeMs = ((it.timeMs ?: 0L) - offsetMs).coerceAtLeast(0L)) }
+                .sortedBy { it.timeMs ?: 0L }
+        } else {
+            plain
+        }
     }
 
     fun parseForSync(rawText: String): List<LyricLine> {

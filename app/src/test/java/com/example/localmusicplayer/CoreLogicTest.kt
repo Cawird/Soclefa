@@ -82,6 +82,23 @@ class CoreLogicTest {
     }
 
     @Test
+    fun lyricsLoader_appliesAndClampsOffsetTag() {
+        val positiveOffset = LyricsLoader.parseLrc(
+            "[offset:+500]\n[00:01.00]Earlier\n[00:00.20]AtZero",
+        )
+        assertEquals(0L, positiveOffset[0].timeMs)
+        assertEquals("AtZero", positiveOffset[0].text)
+        assertEquals(500L, positiveOffset[1].timeMs)
+        assertEquals("Earlier", positiveOffset[1].text)
+
+        val negativeOffset = LyricsLoader.parseLrc("[offset:-500]\n[00:01.00]Later")
+        assertEquals(1_500L, negativeOffset.single().timeMs)
+
+        val clampedOffset = LyricsLoader.parseLrc("[offset:+999999]\n[02:00.00]Clamped")
+        assertEquals(60_000L, clampedOffset.single().timeMs)
+    }
+
+    @Test
     fun lyricsLoader_parsesPlainTextAndBom() {
         val plain = LyricsLoader.parseLrc("Первая строка\nВторая строка")
         assertEquals(2, plain.size)

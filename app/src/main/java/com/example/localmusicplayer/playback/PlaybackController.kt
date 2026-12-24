@@ -41,6 +41,8 @@ class PlaybackController(
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
     private var progressJob: Job? = null
+    @Volatile
+    private var highPrecisionPolling = false
 
     private val _state = MutableStateFlow(PlaybackUiState())
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
@@ -276,6 +278,12 @@ class PlaybackController(
         _state.update { it.copy(errorMessage = null) }
     }
 
+    fun setHighPrecisionProgress(enabled: Boolean) {
+        if (highPrecisionPolling == enabled) return
+        highPrecisionPolling = enabled
+        updateProgressTicker()
+    }
+
     fun updateActiveTrackMetadata(track: AudioTrack) {
         PlaybackRuntime.baseQueue = PlaybackRuntime.baseQueue.map {
             if (it.id == track.id) track else it
@@ -345,6 +353,7 @@ class PlaybackController(
         progressJob?.cancel()
         val player = controller ?: return
         if (!player.isPlaying) return
+        val intervalMs = if (highPrecisionPolling) 16L else 50L
         progressJob = scope.launch {
             while (isActive && controller?.isPlaying == true) {
                 val p = controller ?: break
@@ -353,7 +362,7 @@ class PlaybackController(
                 if (duration != _state.value.durationMs) {
                     _state.update { it.copy(durationMs = duration) }
                 }
-                delay(250L)
+                delay(intervalMs)
             }
         }
     }

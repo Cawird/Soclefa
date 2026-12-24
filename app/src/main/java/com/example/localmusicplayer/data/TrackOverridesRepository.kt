@@ -15,7 +15,18 @@ data class TrackOverride(
     val artist: String? = null,
     val hasCustomCover: Boolean = false,
     val coverVersion: Long = 0L,
-)
+    val lyricsOffsetMs: Int? = null,
+    val lyricsScrollMs: Int? = null,
+    val lyricsHighlightMs: Int? = null,
+) {
+    val isEmpty: Boolean
+        get() = title == null &&
+            artist == null &&
+            !hasCustomCover &&
+            lyricsOffsetMs == null &&
+            lyricsScrollMs == null &&
+            lyricsHighlightMs == null
+}
 
 fun AudioTrack.applyOverride(override: TrackOverride?): AudioTrack =
     if (override == null) {
@@ -53,15 +64,43 @@ class TrackOverridesRepository(context: Context) {
                 prev?.coverVersion ?: 0L
             }
 
-            if (cleanTitle == null && cleanArtist == null && !hasCustomCover) {
+            val updated = TrackOverride(
+                title = cleanTitle,
+                artist = cleanArtist,
+                hasCustomCover = hasCustomCover,
+                coverVersion = nextVersion,
+                lyricsOffsetMs = prev?.lyricsOffsetMs,
+                lyricsScrollMs = prev?.lyricsScrollMs,
+                lyricsHighlightMs = prev?.lyricsHighlightMs,
+            )
+            if (updated.isEmpty) {
                 map.remove(trackId)
             } else {
-                map[trackId] = TrackOverride(
-                    title = cleanTitle,
-                    artist = cleanArtist,
-                    hasCustomCover = hasCustomCover,
-                    coverVersion = nextVersion,
-                )
+                map[trackId] = updated
+            }
+            writeLocked(map)
+            map
+        }
+    }
+
+    suspend fun saveLyricsTiming(
+        trackId: String,
+        offsetMs: Int?,
+        scrollMs: Int?,
+        highlightMs: Int?,
+    ): Map<String, TrackOverride> = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val map = readLocked().toMutableMap()
+            val prev = map[trackId] ?: TrackOverride()
+            val updated = prev.copy(
+                lyricsOffsetMs = offsetMs?.coerceIn(-1_000, 1_000),
+                lyricsScrollMs = scrollMs?.coerceIn(0, 700),
+                lyricsHighlightMs = highlightMs?.coerceIn(0, 500),
+            )
+            if (updated.isEmpty) {
+                map.remove(trackId)
+            } else {
+                map[trackId] = updated
             }
             writeLocked(map)
             map
@@ -93,6 +132,9 @@ class TrackOverridesRepository(context: Context) {
                             artist = obj.optString("a").takeIf { it.isNotEmpty() },
                             hasCustomCover = obj.optBoolean("c", false),
                             coverVersion = obj.optLong("v", 0L),
+                            lyricsOffsetMs = if (obj.has("lo")) obj.optInt("lo") else null,
+                            lyricsScrollMs = if (obj.has("ls")) obj.optInt("ls") else null,
+                            lyricsHighlightMs = if (obj.has("lh")) obj.optInt("lh") else null,
                         ),
                     )
                 }
@@ -112,6 +154,9 @@ class TrackOverridesRepository(context: Context) {
                     ov.artist?.let { put("a", it) }
                     put("c", ov.hasCustomCover)
                     put("v", ov.coverVersion)
+                    ov.lyricsOffsetMs?.let { put("lo", it) }
+                    ov.lyricsScrollMs?.let { put("ls", it) }
+                    ov.lyricsHighlightMs?.let { put("lh", it) }
                 },
             )
         }

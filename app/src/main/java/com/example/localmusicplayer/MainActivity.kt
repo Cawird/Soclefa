@@ -623,6 +623,16 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     },
+                    onSaveLyricsTiming = { trackId, offsetMs, scrollMs, highlightMs ->
+                        scope.launch {
+                            trackOverrides = overridesRepo.saveLyricsTiming(
+                                trackId = trackId,
+                                offsetMs = offsetMs,
+                                scrollMs = scrollMs,
+                                highlightMs = highlightMs,
+                            )
+                        }
+                    },
                     onAttachLyrics = { trackId ->
                         pendingLyricsTrackId = trackId
                         try {
@@ -704,6 +714,7 @@ class MainActivity : ComponentActivity() {
                     onSkipNext = { playbackController.skipNext() },
                     onSkipPrevious = { playbackController.skipPrevious() },
                     onSeekTo = { playbackController.seekTo(it) },
+                    onSetHighPrecisionProgress = { playbackController.setHighPrecisionProgress(it) },
                     onCyclePlaybackMode = { playbackController.cyclePlaybackMode() },
                     onCyclePlaybackSpeed = { playbackController.cyclePlaybackSpeed() },
                     onSetSleepTimer = { playbackController.setSleepTimer(it) },
