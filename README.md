@@ -3,6 +3,20 @@
 Локальный музыкальный плеер для Android без интернета, рекламы и лишних зависимостей.  
 Все треки, плейлисты, обложки, тексты и настройки хранятся только на устройстве.
 
+## Скриншоты
+
+<p align="center">
+  <img src="docs/screenshots/01-player-light.jpg" width="30%" alt="Плеер в светлой теме">
+  <img src="docs/screenshots/02-library-dark.jpg" width="30%" alt="Медиатека в тёмной теме">
+  <img src="docs/screenshots/03-player-dark.jpg" width="30%" alt="Плеер в тёмной теме">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/04-track-editor-dark.jpg" width="30%" alt="Редактор трека">
+  <img src="docs/screenshots/05-library-dark.jpg" width="30%" alt="Медиатека с мини-плеером">
+  <img src="docs/screenshots/06-library-light.jpg" width="30%" alt="Медиатека в светлой теме">
+</p>
+
 ## Возможности
 
 - **Медиатека:** автоматическое сканирование аудио через `MediaStore` (с переключателем для аудиофайлов помимо музыки) и ручное добавление отдельных файлов через системный проводник (SAF).
@@ -89,7 +103,6 @@ app/src/main/java/com/example/localmusicplayer/
 ## Статус и планы
 
 - Проверка на старых версиях Android (API 24–25) запланирована дополнительно.
-- Раздел со скриншотами появится после добавления файлов в `docs/`.
 
 ## Лицензия
 
