@@ -36,3 +36,61 @@ git clone https://github.com/Cawird/Soclefa.git
 cd Soclefa
 ./gradlew testDebugUnitTest
 ./gradlew assembleDebug
+```
+
+Для `release`-сборки включены R8 и `shrinkResources` (нужен собственный keystore для подписи; не добавляйте файлы подписи и `local.properties` в репозиторий).
+
+## Стек
+
+- **Платформа:** Android (`minSdk 24`, `targetSdk 37`, `compileSdk 37.1`, Java 17)
+- **Сборка:** AGP `9.5.3`, Gradle, Kotlin `2.4.21`
+- **UI:** Jetpack Compose (BOM `2026.12.00`), Material 3
+- **Аудио:** Media3 ExoPlayer & Session `1.11.1`
+- **Данные:** DataStore Preferences `1.3.0`, Coroutines `1.11.0`, атомарные JSON-файлы (`AtomicFileStore`)
+- **Тесты:** JUnit `4.13.2`
+
+## Структура проекта
+
+```text
+app/src/main/java/com/example/localmusicplayer/
+├── MainActivity.kt
+├── data/
+│   ├── AlbumArtLoader.kt
+│   ├── AtomicFileStore.kt
+│   ├── BackupManager.kt
+│   ├── EqualizerRepository.kt
+│   ├── LyricsLoader.kt
+│   ├── M3u8Codec.kt
+│   ├── ManualTracksRepository.kt
+│   ├── MediaStoreAudioScanner.kt
+│   ├── PlayerPreferences.kt
+│   ├── PlaylistRepository.kt
+│   └── TrackOverridesRepository.kt
+├── model/
+│   └── Models.kt
+├── playback/
+│   ├── PlaybackController.kt
+│   ├── PlaybackRuntime.kt
+│   └── PlaybackService.kt
+└── ui/
+    ├── EqualizerSheet.kt
+    ├── LyricsSyncOverlay.kt
+    ├── MusicPlayerApp.kt
+    ├── PlaylistsView.kt
+    ├── TrackArtwork.kt
+    ├── icons/
+    │   ├── AppIcons.kt
+    │   ├── ContextActionGlyphs.kt
+    │   └── SimpleGlyphs.kt
+    └── theme/
+        └── Theme.kt
+```
+
+## Статус и планы
+
+- Проверка на старых версиях Android (API 24–25) запланирована дополнительно.
+- Раздел со скриншотами появится после добавления файлов в `docs/`.
+
+## Лицензия
+
+Проект распространяется под лицензией [MIT](LICENSE).
