@@ -70,7 +70,7 @@
     <string name="empty_search">Ничего не найдено по запросу</string>
     <string name="empty_tracks">Аудиофайлы не найдены</string>
     <string name="grant_audio_title">Нужен доступ к аудиофайлам</string>
-    <string name="grant_audio_body">Разрешите доступ, чтобы автоматически найти всю музыку на телефоне, или выберите отдельную папку вручную.</string>
+    <string name="grant_audio_body">Разрешите доступ, чтобы автоматически найти всю музыку на телефоне.</string>
     <string name="grant_audio_button">Разрешить доступ</string>
     <string name="open_app_settings">Открыть настройки приложения</string>
     <string name="select_folder">Выбрать папку</string>

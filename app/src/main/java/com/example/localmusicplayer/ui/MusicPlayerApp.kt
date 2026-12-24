@@ -2810,15 +2810,7 @@ private fun EditTrackSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .drawBehind {
-                                drawLine(
-                                    color = surfaces.hairline,
-                                    start = Offset(0f, 0f),
-                                    end = Offset(size.width, 0f),
-                                    strokeWidth = 1.dp.toPx(),
-                                )
-                            }
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                            .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 12.dp),
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -3221,36 +3213,55 @@ private fun EmptyActionCard(
     onPrimaryClick: (() -> Unit)? = null,
     secondaryLabel: String? = null,
     onSecondaryClick: (() -> Unit)? = null,
+    iconRes: Int = R.drawable.ic_tracks,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-        shape = CardShape,
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 120.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(text = title, style = MaterialTheme.typography.titleMedium)
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = LocalAppSurfaces.current.textSecondary,
+                modifier = Modifier.size(48.dp),
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                textAlign = TextAlign.Center,
+            )
             Text(
                 text = body,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (primaryLabel != null && onPrimaryClick != null) {
-                    Button(onClick = onPrimaryClick, shape = ActionButtonShape) {
-                        Text(primaryLabel)
+            if ((primaryLabel != null && onPrimaryClick != null) || (secondaryLabel != null && onSecondaryClick != null)) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (primaryLabel != null && onPrimaryClick != null) {
+                        Button(onClick = onPrimaryClick, shape = ActionButtonShape) {
+                            Text(primaryLabel)
+                        }
                     }
-                }
-                if (secondaryLabel != null && onSecondaryClick != null) {
-                    OutlinedButton(
-                        onClick = onSecondaryClick,
-                        shape = ActionButtonShape,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    ) {
-                        Text(secondaryLabel)
+                    if (secondaryLabel != null && onSecondaryClick != null) {
+                        OutlinedButton(
+                            onClick = onSecondaryClick,
+                            shape = ActionButtonShape,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        ) {
+                            Text(secondaryLabel)
+                        }
                     }
                 }
             }
@@ -3268,7 +3279,7 @@ fun EmptyStateCard(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 120.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(
