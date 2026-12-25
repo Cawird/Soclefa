@@ -6,15 +6,26 @@
 ## Скриншоты
 
 <p align="center">
-  <img src="docs/screenshots/01-player-light.jpg" width="30%" alt="Плеер в светлой теме">
-  <img src="docs/screenshots/02-library-dark.jpg" width="30%" alt="Медиатека в тёмной теме">
-  <img src="docs/screenshots/03-player-dark.jpg" width="30%" alt="Плеер в тёмной теме">
+  <img src="docs/screenshots/01-player-dark.png" width="30%" alt="Плеер в тёмной теме">
+  <img src="docs/screenshots/02-player-light.png" width="30%" alt="Плеер в светлой теме">
+  <img src="docs/screenshots/03-library-dark.png" width="30%" alt="Медиатека в тёмной теме">
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/04-track-editor-dark.jpg" width="30%" alt="Редактор трека">
-  <img src="docs/screenshots/05-library-dark.jpg" width="30%" alt="Медиатека с мини-плеером">
-  <img src="docs/screenshots/06-library-light.jpg" width="30%" alt="Медиатека в светлой теме">
+  <img src="docs/screenshots/04-library-light.png" width="30%" alt="Медиатека в светлой теме">
+  <img src="docs/screenshots/05-playlists-dark.png" width="30%" alt="Плейлисты в тёмной теме">
+  <img src="docs/screenshots/06-playlists-light.png" width="30%" alt="Плейлисты в светлой теме">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/07-lyrics-dark.png" width="30%" alt="Текст песни в тёмной теме">
+  <img src="docs/screenshots/08-lyrics-light.png" width="30%" alt="Текст песни в светлой теме">
+  <img src="docs/screenshots/09-lyrics-timing-dark.png" width="30%" alt="Настройка тайминга текста песни">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/10-track-editor-dark.png" width="30%" alt="Редактор трека">
+  <img src="docs/screenshots/11-equalizer-dark.png" width="30%" alt="Эквалайзер">
 </p>
 
 ## Возможности
