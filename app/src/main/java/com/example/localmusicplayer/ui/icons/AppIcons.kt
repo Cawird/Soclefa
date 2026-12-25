@@ -104,6 +104,58 @@ object AppIcons {
         }
     }
 
+    val QueueOnce: ImageVector by lazy {
+        vector("QueueOnce") {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(4f, 6f); lineTo(14f, 6f)
+                moveTo(4f, 11f); lineTo(11f, 11f)
+                moveTo(4f, 16f); lineTo(10f, 16f)
+                moveTo(17f, 12f); lineTo(20f, 14f); lineTo(17f, 16f)
+                moveTo(20f, 14f); lineTo(14f, 14f)
+            }
+        }
+    }
+
+    val Import: ImageVector by lazy {
+        vector("Import") {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(12f, 3.5f); lineTo(12f, 14f)
+                moveTo(8f, 10.5f); lineTo(12f, 14.5f); lineTo(16f, 10.5f)
+                moveTo(5f, 17f); lineTo(5f, 20f); lineTo(19f, 20f); lineTo(19f, 17f)
+            }
+        }
+    }
+
+    val Expand: ImageVector by lazy {
+        vector("Expand") {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(9f, 4f); lineTo(4f, 4f); lineTo(4f, 9f)
+                moveTo(4.5f, 4.5f); lineTo(10f, 10f)
+                moveTo(15f, 4f); lineTo(20f, 4f); lineTo(20f, 9f)
+                moveTo(19.5f, 4.5f); lineTo(14f, 10f)
+                moveTo(4f, 15f); lineTo(4f, 20f); lineTo(9f, 20f)
+                moveTo(4.5f, 19.5f); lineTo(10f, 14f)
+                moveTo(20f, 15f); lineTo(20f, 20f); lineTo(15f, 20f)
+                moveTo(19.5f, 19.5f); lineTo(14f, 14f)
+            }
+        }
+    }
+
     private fun vector(
         name: String,
         block: ImageVector.Builder.() -> Unit,

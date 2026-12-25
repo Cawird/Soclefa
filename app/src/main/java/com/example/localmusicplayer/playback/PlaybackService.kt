@@ -305,6 +305,7 @@ class PlaybackService : MediaSessionService() {
         val player = ExoPlayer.Builder(this)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
+            .setMaxSeekToPreviousPositionMs(Long.MAX_VALUE)
             .build()
             .apply {
                 addListener(playerListener)

@@ -193,9 +193,7 @@ class PlaybackController(
         val player = controller ?: return
         if (player.mediaItemCount == 0) return
         _state.update { it.copy(errorMessage = null) }
-        if (player.currentPosition > 3_000L) {
-            player.seekTo(0L)
-        } else if (player.hasPreviousMediaItem()) {
+        if (player.hasPreviousMediaItem()) {
             player.seekToPreviousMediaItem()
             player.play()
         } else if (_state.value.playbackMode == PlaybackMode.REPEAT_QUEUE) {

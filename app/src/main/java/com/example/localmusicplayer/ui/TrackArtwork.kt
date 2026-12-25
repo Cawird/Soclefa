@@ -1,6 +1,10 @@
 package com.example.localmusicplayer.ui
 
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -94,8 +98,6 @@ fun TrackArtworkBox(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
-        } else if (isActive && isPlaying && showActiveOverlay) {
-            ActiveBarsGlyph(activeOverlayIconColor, Modifier.size(size * 0.46f))
         } else if (fallbackPainter != null) {
             val iconSize = size * 0.44f
             Box(
@@ -144,6 +146,24 @@ fun TrackArtworkBox(
                 TrackNoteGlyph(
                     noteColor,
                     Modifier.fillMaxSize(),
+                )
+            }
+        }
+        AnimatedVisibility(
+            visible = isActive && showActiveOverlay,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(260)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.28f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                ActiveBarsGlyph(
+                    color = activeOverlayIconColor,
+                    modifier = Modifier.size(size * 0.46f),
+                    isPlaying = isPlaying,
                 )
             }
         }

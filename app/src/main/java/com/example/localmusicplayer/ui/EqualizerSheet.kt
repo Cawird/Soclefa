@@ -1,5 +1,9 @@
 package com.example.localmusicplayer.ui
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,14 +32,20 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -231,7 +241,9 @@ fun EqualizerSheetContent(
                             Text(
                                 text = formatFreq(centerFreqHz),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                    alpha = if (state.enabled) 1f else 0.55f,
+                                ),
                                 maxLines = 1,
                             )
                         }
@@ -280,11 +292,22 @@ private fun VerticalBandSlider(
     modifier: Modifier = Modifier,
 ) {
     val span = (maxMb - minMb).coerceAtLeast(1)
-    val fraction = ((valueMb - minMb).toFloat() / span.toFloat()).coerceIn(0f, 1f)
+    val targetFraction = ((valueMb - minMb).toFloat() / span.toFloat()).coerceIn(0f, 1f)
+    var isDragging by remember { mutableStateOf(false) }
+    val fraction by animateFloatAsState(
+        targetValue = targetFraction,
+        animationSpec = if (isDragging) {
+            snap()
+        } else {
+            spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
+        },
+        label = "eqBandFraction",
+    )
     val zeroFraction = ((0 - minMb).toFloat() / span.toFloat()).coerceIn(0f, 1f)
     val currentOnChange = rememberUpdatedState(onValueChange)
-    val activeColor = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-    val inactiveColor = MaterialTheme.colorScheme.outlineVariant
+    val activeColor = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+    val inactiveColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (active) 1f else 0.55f)
+    val haptic = LocalHapticFeedback.current
     val db = (valueMb / 100f).roundToInt()
     val dbDescription = if (db > 0) "+$db dB" else "$db dB"
 
@@ -298,6 +321,7 @@ private fun VerticalBandSlider(
                     val levelMb = (minMb + (clamped * span))
                         .roundToInt()
                         .coerceIn(minMb, maxMb)
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     currentOnChange.value(levelMb)
                     true
                 }
@@ -306,25 +330,31 @@ private fun VerticalBandSlider(
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
-                    fun dispatch(y: Float) {
-                        val fractionFromBottom =
-                            (1f - (y / size.height.coerceAtLeast(1))).coerceIn(0f, 1f)
-                        val levelMb = (minMb + (fractionFromBottom * span))
-                            .roundToInt()
-                            .coerceIn(minMb, maxMb)
-                        currentOnChange.value(levelMb)
-                    }
-                    dispatch(down.position.y)
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (change.pressed) {
-                            change.consume()
-                            dispatch(change.position.y)
-                        } else {
-                            change.consume()
-                            break
+                    isDragging = true
+                    try {
+                        fun dispatch(y: Float) {
+                            val fractionFromBottom =
+                                (1f - (y / size.height.coerceAtLeast(1))).coerceIn(0f, 1f)
+                            val levelMb = (minMb + (fractionFromBottom * span))
+                                .roundToInt()
+                                .coerceIn(minMb, maxMb)
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            currentOnChange.value(levelMb)
                         }
+                        dispatch(down.position.y)
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (change.pressed) {
+                                change.consume()
+                                dispatch(change.position.y)
+                            } else {
+                                change.consume()
+                                break
+                            }
+                        }
+                    } finally {
+                        isDragging = false
                     }
                 }
             },

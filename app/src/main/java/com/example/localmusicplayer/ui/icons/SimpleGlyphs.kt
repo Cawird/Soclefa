@@ -1,7 +1,14 @@
 package com.example.localmusicplayer.ui.icons
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -22,11 +29,34 @@ fun PlusGlyph(color: Color, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun ActiveBarsGlyph(color: Color, modifier: Modifier = Modifier) {
+fun ActiveBarsGlyph(color: Color, modifier: Modifier = Modifier, isPlaying: Boolean = true) {
+    val heights = if (isPlaying) {
+        val transition = rememberInfiniteTransition(label = "activeBars")
+        val first by transition.animateFloat(
+            initialValue = 0.30f,
+            targetValue = 0.82f,
+            animationSpec = infiniteRepeatable(tween(560, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "bar1",
+        )
+        val second by transition.animateFloat(
+            initialValue = 0.76f,
+            targetValue = 0.34f,
+            animationSpec = infiniteRepeatable(tween(720, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "bar2",
+        )
+        val third by transition.animateFloat(
+            initialValue = 0.48f,
+            targetValue = 0.94f,
+            animationSpec = infiniteRepeatable(tween(640, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "bar3",
+        )
+        floatArrayOf(first, second, third)
+    } else {
+        floatArrayOf(0.42f, 0.76f, 0.56f)
+    }
     Canvas(modifier = modifier) {
         val w = size.width * 0.14f
         val r = CornerRadius(w / 2f, w / 2f)
-        val heights = floatArrayOf(0.42f, 0.76f, 0.56f)
         val spacing = size.width * 0.28f
         val startX = (size.width - (spacing * 2f + w)) / 2f
         val bottom = size.height * 0.80f
