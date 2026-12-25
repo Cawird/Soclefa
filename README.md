@@ -1,6 +1,19 @@
-# Soclefa
+<div align="center">
+  <img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png" width="96" alt="Иконка Soclefa" />
+  <h1>Soclefa</h1>
+  <p>Локальный музыкальный плеер для Android без интернета, рекламы и лишних зависимостей.</p>
 
-Локальный музыкальный плеер для Android без интернета, рекламы и лишних зависимостей.  
+  <p>
+    <a href="https://github.com/Cawird/Soclefa/actions/workflows/android.yml"><img src="https://github.com/Cawird/Soclefa/actions/workflows/android.yml/badge.svg" alt="Android CI" /></a>
+    <a href="https://github.com/Cawird/Soclefa/releases/latest"><img src="https://img.shields.io/github/v/release/Cawird/Soclefa?label=Release" alt="Последний релиз" /></a>
+    <img src="https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-3DDC84" alt="Android 7.0 и выше" />
+    <img src="https://img.shields.io/badge/INTERNET-not%20required-success" alt="Интернет не требуется" />
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="Лицензия MIT" /></a>
+  </p>
+
+  <p><a href="https://github.com/Cawird/Soclefa/releases/latest/download/app-release.apk"><strong>Скачать последний APK</strong></a></p>
+</div>
+
 Все треки, плейлисты, обложки, тексты и настройки хранятся только на устройстве.
 
 ## Скриншоты
@@ -13,19 +26,25 @@
 
 <p align="center">
   <img src="docs/screenshots/04-library-light.png" width="30%" alt="Медиатека в светлой теме">
-  <img src="docs/screenshots/05-playlists-dark.png" width="30%" alt="Плейлисты в тёмной теме">
+  <img src="docs/screenshots/05-playlists-dark.png" width="30%" alt="Плейлисты с составными обложками папок">
   <img src="docs/screenshots/06-playlists-light.png" width="30%" alt="Плейлисты в светлой теме">
 </p>
 
 <p align="center">
   <img src="docs/screenshots/07-lyrics-dark.png" width="30%" alt="Текст песни в тёмной теме">
   <img src="docs/screenshots/08-lyrics-light.png" width="30%" alt="Текст песни в светлой теме">
-  <img src="docs/screenshots/09-lyrics-timing-dark.png" width="30%" alt="Настройка тайминга текста песни">
+  <img src="docs/screenshots/09-lyrics-timing-dark.png" width="30%" alt="Биполярный ползунок тайминга текста">
 </p>
 
 <p align="center">
   <img src="docs/screenshots/10-track-editor-dark.png" width="30%" alt="Редактор трека">
   <img src="docs/screenshots/11-equalizer-dark.png" width="30%" alt="Эквалайзер">
+  <img src="docs/screenshots/12-active-track-bars.png" width="30%" alt="Живые полоски поверх обложки трека">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/13-selected-color-ring.png" width="30%" alt="Кольцо выбранного акцентного цвета">
+  <img src="docs/screenshots/14-queue-once.png" width="30%" alt="Полный плеер в режиме очереди один раз">
 </p>
 
 ## Возможности
@@ -50,7 +69,7 @@
 
 ## Установка
 
-Готовые APK будут публиковаться в разделе [Releases](https://github.com/Cawird/Soclefa/releases).
+[Скачать последний APK](https://github.com/Cawird/Soclefa/releases/latest/download/app-release.apk) или открыть [последний релиз](https://github.com/Cawird/Soclefa/releases/latest).
 
 Для обновления установите APK нового релиза поверх установленной версии: подпись и `applicationId`
 должны совпадать. Не устанавливайте APK с разными сертификатами поверх одной копии приложения —
@@ -104,6 +123,7 @@ app/src/main/java/com/example/localmusicplayer/
 └── ui/
     ├── EqualizerSheet.kt
     ├── LyricsSyncOverlay.kt
+    ├── Motion.kt
     ├── MusicPlayerApp.kt
     ├── PlaylistsView.kt
     ├── TrackArtwork.kt
